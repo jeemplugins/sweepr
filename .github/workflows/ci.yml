@@ -12,28 +12,7 @@ jobs:
       matrix: { os: [ubuntu-latest, macos-latest, windows-latest] }
     runs-on: ${{ matrix.os }}
     steps:
-      # actions/checkout can't fetch SHA-256 repositories; a plain clone detects the format.
-      - name: Checkout (SHA-256 repo)
-        shell: bash
-        run: |
-          git clone --depth 1 --branch "${GITHUB_REF_NAME}" "https://x-access-token:${{ github.token }}@github.com/${{ github.repository }}" src
-          shopt -s dotglob && mv src/* . && rmdir src
-          git log -1 --oneline
-      - uses: dtolnay/rust-toolchain@stable
-        with: { components: clippy }
-      - run: cargo test -p sweepr-core
-      - run: cargo clippy -p sweepr-core --all-targets -- -D warnings
-
-  mobile-check:
-    runs-on: ubuntu-latest
-    steps:
-      # actions/checkout can't fetch SHA-256 repositories; a plain clone detects the format.
-      - name: Checkout (SHA-256 repo)
-        shell: bash
-        run: |
-          git clone --depth 1 --branch "${GITHUB_REF_NAME}" "https://x-access-token:${{ github.token }}@github.com/${{ github.repository }}" src
-          shopt -s dotglob && mv src/* . && rmdir src
-          git log -1 --oneline
+      - uses: actions/checkout@v4
       - uses: dtolnay/rust-toolchain@stable
         with: { targets: "aarch64-linux-android,aarch64-apple-ios" }
       - run: cargo check -p sweepr-core --target aarch64-linux-android

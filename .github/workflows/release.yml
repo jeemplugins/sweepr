@@ -25,13 +25,7 @@ jobs:
     permissions:
       contents: write
     steps:
-      # actions/checkout can't fetch SHA-256 repositories; a plain clone detects the format.
-      - name: Checkout (SHA-256 repo)
-        shell: bash
-        run: |
-          git clone --depth 1 --branch "${GITHUB_REF_NAME}" "https://x-access-token:${{ github.token }}@github.com/${{ github.repository }}" src
-          shopt -s dotglob && mv src/* . && rmdir src
-          git log -1 --oneline
+      - uses: actions/checkout@v4
       - uses: dtolnay/rust-toolchain@stable
         with:
           targets: ${{ matrix.name == 'macos' && 'aarch64-apple-darwin,x86_64-apple-darwin' || '' }}
