@@ -54,3 +54,31 @@ jobs:
             target/universal-apple-darwin/release/bundle/dmg/*.dmg
             target/release/bundle/deb/*.deb
             target/release/bundle/appimage/*.AppImage
+
+  # Publishes the installers on the repo's Releases page once every platform has built.
+  release:
+    needs: build
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/download-artifact@v4
+        with: { path: dist, merge-multiple: true }
+      - run: find dist -type f | sort
+      - uses: softprops/action-gh-release@v2
+        with:
+          tag_name: v0.1.0
+          name: Sweepr 0.1.0
+          target_commitish: ${{ github.sha }}
+          prerelease: true
+          fail_on_unmatched_files: true
+          files: |
+            dist/**/*.exe
+            dist/**/*.msi
+            dist/**/*.dmg
+            dist/**/*.deb
+            dist/**/*.AppImage
+          body: |
+            **Windows:** download `Sweepr_0.1.0_x64-setup.exe`, run it. If "Windows protected your PC" appears: **More info → Run anyway** (the installer isn't code-signed yet).
+            **Mac (Intel and Apple Silicon):** download the `.dmg`, drag Sweepr to Applications. First launch: right-click the app → **Open** → **Open**.
+            **Linux:** `.deb` for Ubuntu/Debian, `.AppImage` for everything else.

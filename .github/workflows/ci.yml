@@ -36,5 +36,10 @@ jobs:
           git log -1 --oneline
       - uses: dtolnay/rust-toolchain@stable
         with: { targets: "aarch64-linux-android,aarch64-apple-ios" }
-      - run: cargo check -p sweepr-core --target aarch64-linux-android
+      # blake3 compiles C/asm; point it at the NDK clang preinstalled on the runner.
+      - run: |
+          TC="$ANDROID_NDK_LATEST_HOME/toolchains/llvm/prebuilt/linux-x86_64/bin"
+          CC_aarch64_linux_android="$TC/aarch64-linux-android24-clang" \
+          AR_aarch64_linux_android="$TC/llvm-ar" \
+          cargo check -p sweepr-core --target aarch64-linux-android
       - run: cargo check -p sweepr-core --target aarch64-apple-ios
