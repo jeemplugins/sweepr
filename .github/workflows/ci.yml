@@ -1,6 +1,9 @@
 name: ci
 on: [push, pull_request]
 
+permissions:
+  contents: read
+
 jobs:
   core:
     # The core's tests exercise real filesystems, so run them on every desktop OS.
@@ -9,7 +12,13 @@ jobs:
       matrix: { os: [ubuntu-latest, macos-latest, windows-latest] }
     runs-on: ${{ matrix.os }}
     steps:
-      - uses: actions/checkout@v4
+      # actions/checkout can't fetch SHA-256 repositories; a plain clone detects the format.
+      - name: Checkout (SHA-256 repo)
+        shell: bash
+        run: |
+          git clone --depth 1 --branch "${GITHUB_REF_NAME}" "https://x-access-token:${{ github.token }}@github.com/${{ github.repository }}" src
+          shopt -s dotglob && mv src/* . && rmdir src
+          git log -1 --oneline
       - uses: dtolnay/rust-toolchain@stable
         with: { components: clippy }
       - run: cargo test -p sweepr-core
@@ -18,7 +27,13 @@ jobs:
   mobile-check:
     runs-on: ubuntu-latest
     steps:
-      - uses: actions/checkout@v4
+      # actions/checkout can't fetch SHA-256 repositories; a plain clone detects the format.
+      - name: Checkout (SHA-256 repo)
+        shell: bash
+        run: |
+          git clone --depth 1 --branch "${GITHUB_REF_NAME}" "https://x-access-token:${{ github.token }}@github.com/${{ github.repository }}" src
+          shopt -s dotglob && mv src/* . && rmdir src
+          git log -1 --oneline
       - uses: dtolnay/rust-toolchain@stable
         with: { targets: "aarch64-linux-android,aarch64-apple-ios" }
       - run: cargo check -p sweepr-core --target aarch64-linux-android
