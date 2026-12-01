@@ -171,6 +171,10 @@ The core tests use real temp folders to cover traversal attempts, symlink escape
 4. Any new animation needs its own `prefers-reduced-motion` rule.
 5. Run `npm test` and clippy before opening a PR.
 
+## Security
+
+Found a way to make Sweepr delete something it shouldn't? Please report it privately. See [SECURITY.md](SECURITY.md).
+
 ## License
 
 [GPL-3.0](LICENSE). You can use, change and share Sweepr, and anything you distribute that's built on it must be released under the same license.
