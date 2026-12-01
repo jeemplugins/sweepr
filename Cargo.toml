@@ -1,0 +1,10 @@
+[workspace]
+resolver = "3"
+members = ["core", "src-tauri"]
+# `cargo test` at the root runs the core only; the app needs the platform WebView SDK.
+default-members = ["core"]
+
+[profile.release]
+lto = true
+codegen-units = 1
+strip = true

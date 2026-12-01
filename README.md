@@ -1,0 +1,176 @@
+<p align="center">
+  <img src="src-tauri/icons/128x128.png" width="96" alt="Sweepr icon" />
+</p>
+
+<h1 align="center">Sweepr</h1>
+
+<p align="center">
+  A safety-first disk cleaner for Windows, macOS, Linux, Android and iOS.<br/>
+  Free up space without worrying about what gets deleted.
+</p>
+
+---
+
+## What it is
+
+Sweepr finds temporary files, caches, large files and duplicates, and manages the apps that open at sign-in. It's one codebase: a Rust core does the work, and a Tauri 2 shell renders a small web UI in each platform's native WebView, so installers are around 10 MB.
+
+**Why another cleaner?** Most cleaners are built to show a big number. Sweepr is built to make every delete safe to undo or safe to lose:
+
+- It shows what it found before anything is removed.
+- Large files and duplicates go to the Recycle Bin / Trash. They aren't deleted outright.
+- Turning off a startup app never deletes it.
+- A single safety layer (`core/src/safety.rs`) checks every delete, so a UI bug can't reach system folders.
+
+## Features
+
+| | Windows | macOS | Linux | Android | iOS |
+|---|:-:|:-:|:-:|:-:|:-:|
+| **Junk Cleaner**: temp files, app caches, logs, crash dumps, browser caches, Trash, recent-file lists | ✓ | ✓ | ✓ | own cache | own cache |
+| **Large Files**: biggest files in any folder | ✓ | ✓ | ✓ | ✓ ¹ | — |
+| **Duplicates**: byte-identical files, keeps at least one copy | ✓ | ✓ | ✓ | ✓ ¹ | — |
+| **Startup Apps**: turn sign-in apps on or off | ✓ | ✓ ² | ✓ | — | — |
+| **File Shredder**: overwrite, then delete | ✓ | ✓ | ✓ | ✓ ¹ | — |
+| **Overview**: system, memory and drive space | ✓ | ✓ | ✓ | ✓ | partial |
+
+¹ Only folders the user picks; Android doesn't let apps browse shared storage freely.<br/>
+² Changes apply at the next login.
+
+iOS restricts every app to its own container, so a system cleaner can only clear its own cache there. That's an Apple platform rule, not something the app can work around.
+
+## Quick start
+
+**You need:** [Rust](https://rustup.rs) (stable), Node.js 20+, and your platform's WebView SDK:
+
+| OS | Install |
+|---|---|
+| Windows | Nothing extra. WebView2 ships with Windows 10/11. Install the "Desktop development with C++" workload from Visual Studio Build Tools. |
+| macOS | `xcode-select --install` |
+| Ubuntu / Debian | `sudo apt install libwebkit2gtk-4.1-dev librsvg2-dev build-essential` |
+
+**Run it:**
+
+```bash
+npm install          # Tauri CLI
+npm run setup        # UI dependencies
+npm run dev          # opens the app with hot reload
+```
+
+**Build installers** (`.msi`/`.exe`, `.dmg`/`.app`, `.deb`/`.AppImage`/`.rpm`):
+
+```bash
+npm run build        # output: target/release/bundle/
+```
+
+**Only working on the UI?** `cd ui && npm run dev` and open http://localhost:5173. Outside the app it runs in *preview mode* with sample data and never touches your files.
+
+## Mobile
+
+Mobile builds use the same code. You need Android Studio + NDK for Android, or a Mac with Xcode for iOS ([Tauri prerequisites](https://v2.tauri.app/start/prerequisites/)).
+
+```bash
+npm run android:init   # once: generates src-tauri/gen/android
+npm run android:dev    # run on an emulator or device
+npm run android:build  # signed APK/AAB (needs your keystore)
+
+npm run ios:init       # once, macOS only
+npm run ios:dev
+npm run ios:build
+```
+
+On phones the UI swaps the sidebar for a bottom tab bar and hides features the OS doesn't allow.
+
+## Using Sweepr
+
+| Screen | What to do | What happens |
+|---|---|---|
+| Overview | Read your drive and memory use; click **Scan for junk** | Nothing is changed |
+| Junk Cleaner | **Scan**, untick anything you want to keep, **Clean** | Files are deleted; folders are kept. Files changed in the last 24 h are skipped because apps may be using them |
+| Large Files | **Choose folder**, set a minimum size, **Find**, tick files | Ticked files move to the Recycle Bin / Trash |
+| Duplicates | **Choose folder**, **Find** | The oldest copy in each set is kept by default; Sweepr refuses to remove every copy |
+| Startup Apps | Flip a switch | Windows: same flag Task Manager uses. macOS: plist moved to `Disabled by Sweepr`. Linux: `Hidden=true` user override |
+| File Shredder | **Choose files**, **Shred files** | Files are overwritten with random data, renamed, then deleted |
+
+Long tasks show a progress dialog: press **Cancel** or <kbd>Esc</kbd> to stop. Files not yet processed are left alone. If you cancel while a file is being shredded, that one file may already be partly overwritten.
+
+> **Shredding on SSDs:** SSDs, phones and copy-on-write file systems (APFS, Btrfs) may keep old copies of data no matter what an app writes. For real protection, turn on full-disk encryption (BitLocker, FileVault, LUKS).
+
+## How it's built
+
+```
+sweepr/
+├── core/              Rust library: all logic, no UI (32 tests)
+│   └── src/
+│       ├── safety.rs  Scope checks every delete must pass
+│       ├── junk.rs    Per-OS junk locations + scan/clean
+│       ├── large.rs   Top-N largest files (min-heap)
+│       ├── dupes.rs   size → 64 KiB BLAKE3 → full BLAKE3, in parallel
+│       ├── startup.rs Registry / LaunchAgents / XDG autostart
+│       ├── shred.rs   Overwrite, rename, delete
+│       ├── ops.rs     User-chosen deletes (Trash or permanent)
+│       └── system.rs  OS, CPU, memory, drives
+├── src-tauri/         Tauri 2 app: async command wrappers, config, icons
+├── ui/                Vite + TypeScript (no framework), ~9 KB gzipped JS
+└── .github/workflows/ CI: Win/Mac/Linux tests + installers, Android/iOS compile checks
+```
+
+**Request flow:** UI (`ui/src/api.ts`) → `invoke()` → Tauri command (`src-tauri/src/lib.rs`) → runs on a background thread → `sweepr_core` → result or error message back to the UI. Every long command shares one cancel flag, so **Cancel** stops scans and deletes cleanly.
+
+### The safety layer
+
+Every delete, whether junk, large files, duplicates or shredding, goes through `safety::Scope::check`:
+
+1. **Must be inside the granted folder:** the junk location, or the folder you scanned. `..` tricks are resolved first.
+2. **Never follows links:** walks don't follow symlinks or cross onto other drives (so `/proc` and network mounts are skipped), and deleting a link removes the link, not its target.
+3. **Protected locations:** in folders you choose yourself, system paths (`C:\Windows`, `Program Files`, `/usr`, `/etc`, `/System`, …), drive roots and your home folder itself are refused.
+4. **Files only:** folders are never deleted.
+
+The duplicate rule ("keep at least one copy") is enforced in Rust too (`ops::validate_dupe_selections`), not only in the UI.
+
+### Design decisions
+
+| Decision | Why |
+|---|---|
+| Tauri over Flutter/Electron | One Rust core for 5 platforms; small installers; native file APIs; testable without a UI |
+| No registry cleaner | Microsoft doesn't support registry cleaners and they can break Windows; leftover keys don't measurably slow it down |
+| No "memory booster" | Operating systems use spare RAM as cache on purpose; forcing it free makes apps slower afterwards |
+| No defragmenter | Windows already schedules it for hard drives, and it wears out SSDs for no benefit |
+| No "recover deleted files" | Needs raw-disk access and file carving; tools like PhotoRec do it properly |
+| No app locker / folder hider | Can't be made secure from a normal app; use OS encryption instead |
+| Browser history/cookies not cleaned | Easy to add as an opt-in category, but it signs you out of every site, so it shouldn't be one click |
+
+### Design system
+
+White background, blue `#1D4ED8` for actions, cyan `#06B6D4` for accents and the brand gradient. All text meets WCAG AA contrast. Motion follows [animations.dev](https://animations.dev) rules: enter/exit animations ease out in 180–300 ms, only `transform` and `opacity` animate, and every animation is switched off under *Reduce motion*.
+
+## Testing
+
+```bash
+npm test                              # Rust tests + UI type-check
+cargo clippy --workspace --all-targets -- -D warnings
+```
+
+The core tests use real temp folders to cover traversal attempts, symlink escapes, the 24-hour age rule, hard links, cancellation, XDG overrides and LaunchAgent round-trips. CI runs them on Windows, macOS and Linux, and compile-checks Android and iOS.
+
+## Troubleshooting
+
+| Problem | Fix |
+|---|---|
+| Built app shows *"Could not connect to localhost"* | You ran `cargo build`, which makes a dev binary that expects the Vite server. Use `npm run build`. |
+| Linux build: `webkit2gtk-4.1 not found` | Install the packages in [Quick start](#quick-start). |
+| Linux: blank window under VMs / remote desktops | Run with `WEBKIT_DISABLE_DMABUF_RENDERER=1`. |
+| Many files "skipped" while cleaning | Normal: they're in use or belong to another user. Close the app that owns them, or run as administrator for system temp folders. |
+| macOS: Trash shows 0 bytes | Give Sweepr **Full Disk Access** in System Settings → Privacy & Security. |
+| Windows: can't change an "all users" startup item | Those live in `HKLM` and need administrator rights. |
+
+## Contributing
+
+1. Add logic to `core/` with a test next to it; keep `src-tauri/` as thin wrappers.
+2. Anything that deletes must go through `safety::Scope`. Add a test showing what it refuses.
+3. Write UI text that says what happens, starting with a verb ("Move to Trash", not "OK"). Errors should say what happened and what to do next.
+4. Any new animation needs its own `prefers-reduced-motion` rule.
+5. Run `npm test` and clippy before opening a PR.
+
+## License
+
+[GPL-3.0](LICENSE). You can use, change and share Sweepr, and anything you distribute that's built on it must be released under the same license.

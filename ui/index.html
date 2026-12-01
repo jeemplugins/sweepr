@@ -1,0 +1,32 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover" />
+    <meta name="color-scheme" content="light" />
+    <meta name="theme-color" content="#1d4ed8" />
+    <title>Sweepr</title>
+  </head>
+  <body>
+    <a class="skip" href="#view">Skip to content</a>
+    <div class="app">
+      <nav class="nav" aria-label="Sections">
+        <div class="brand" aria-hidden="true"><span class="logo">✦</span>Sweepr</div>
+        <ul id="nav-list"></ul>
+      </nav>
+      <main>
+        <header class="view-head"><h1 id="view-title" tabindex="-1">Overview</h1></header>
+        <div id="view"></div>
+        <div id="status" class="status info" role="status" aria-live="polite"></div>
+      </main>
+    </div>
+    <div id="busy" class="busy" hidden>
+      <div class="busy-card" role="alertdialog" aria-modal="true" aria-labelledby="busy-label">
+        <div class="spinner" aria-hidden="true"></div>
+        <p id="busy-label">Working…</p>
+        <button id="busy-cancel">Cancel</button>
+      </div>
+    </div>
+    <script type="module" src="/src/main.ts"></script>
+  </body>
+</html>
