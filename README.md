@@ -9,6 +9,12 @@
   Free up space without worrying about what gets deleted.
 </p>
 
+<p align="center">
+  <a href="https://github.com/jeemplugins/sweepr/actions/workflows/codeql.yml"><img src="https://github.com/jeemplugins/sweepr/actions/workflows/codeql.yml/badge.svg" alt="CodeQL Advanced"></a>
+  <a href="https://github.com/jeemplugins/sweepr/actions/workflows/ci.yml"><img src="https://github.com/jeemplugins/sweepr/actions/workflows/ci.yml/badge.svg" alt="ci"></a>
+  <a href="https://github.com/jeemplugins/sweepr/actions/workflows/release.yml"><img src="https://github.com/jeemplugins/sweepr/actions/workflows/release.yml/badge.svg" alt="installers"></a>
+</p>
+
 ---
 
 ## What it is
