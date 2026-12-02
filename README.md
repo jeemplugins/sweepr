@@ -180,6 +180,26 @@ Contributions are welcome, and by submitting one you agree to the contribution t
 4. Any new animation needs its own `prefers-reduced-motion` rule.
 5. Run `npm test` and clippy before opening a PR.
 
+## Selling Sweepr Pro (Freemius)
+
+Sweepr Pro is sold and licensed through [Freemius](https://freemius.com). Buyers get a licence key by email and enter it on the **Sweepr Pro** screen.
+
+**How it works:** the app calls Freemius's licence-key endpoints directly (activate, validate, deactivate, report version). These need no secret key. The licence is re-checked at most once a day, and Pro keeps working offline for 30 days after the last successful check. The licence is saved in the app's config folder, readable only by the current user.
+
+**Setup (once):**
+
+1. In the Freemius dashboard, create an **App** product and a Pro plan. Under **Settings → License Keys**, turn on "show license keys to customers".
+2. In this repo, open **Settings → Secrets and variables → Actions → Variables** and add:
+   - `FREEMIUS_PRODUCT_ID`: your product ID
+   - `FREEMIUS_PLAN_ID`: the Pro plan ID
+3. Push or re-run **installers**. Official builds now include the IDs; local builds pick them up from the same names prefixed with `SWEEPR_` (for example `SWEEPR_FREEMIUS_PRODUCT_ID=12345 npm run build`).
+
+**Never put the Freemius secret key in the app or this repo.** Anything that needs it (upgrade links, webhooks) belongs on a server.
+
+**Marking features as Pro:** check `licenseStatus().status.state === "pro"` in the UI, and the same status in Rust (`licensing::status(..).is_pro()`) before doing the work, so a modified UI can't unlock it.
+
+**Testing without Freemius:** debug builds accept `SWEEPR_FREEMIUS_API_BASE=http://127.0.0.1:8765` to talk to a local mock server; release builds always use `https://api.freemius.com`.
+
 ## Security
 
 Found a way to make Sweepr delete something it shouldn't? Please report it privately. See [SECURITY.md](SECURITY.md).

@@ -40,6 +40,11 @@ jobs:
       - run: npm ci && npm --prefix ui ci
       - run: cargo test -p sweepr-core
       - run: npx tauri build ${{ matrix.args }}
+        env:
+          # Public IDs (not secrets) from Settings → Secrets and variables → Actions → Variables.
+          # Without them the app builds fine but can't sell or activate Pro.
+          SWEEPR_FREEMIUS_PRODUCT_ID: ${{ vars.FREEMIUS_PRODUCT_ID }}
+          SWEEPR_FREEMIUS_PLAN_ID: ${{ vars.FREEMIUS_PLAN_ID }}
       - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
         with:
           name: Sweepr-${{ matrix.name }}

@@ -13,6 +13,7 @@ pub mod error;
 pub mod fsutil;
 pub mod junk;
 pub mod large;
+pub mod licensing;
 pub mod ops;
 pub mod safety;
 pub mod shred;

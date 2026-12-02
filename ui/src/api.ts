@@ -24,6 +24,14 @@ export interface FileEntry { path: string; bytes: number; modified: number | nul
 export interface DupeGroup { hash: string; bytesEach: number; wasted: number; files: FileEntry[] }
 export interface StartupItem { id: string; name: string; command: string; source: string; enabled: boolean }
 export type DeleteMode = "trash" | "permanent";
+export type LicenseStatus =
+  | { state: "notConfigured" }
+  | { state: "free" }
+  | { state: "pro"; plan: string | null; expires: string | null; offline: boolean; keyHint: string }
+  | { state: "expired"; plan: string | null; expired: string; keyHint: string }
+  | { state: "cancelled"; keyHint: string }
+  | { state: "checkRequired"; keyHint: string };
+export interface LicenseInfo { status: LicenseStatus; canBuy: boolean }
 
 export const isTauri = typeof window !== "undefined" && "__TAURI_INTERNALS__" in window;
 
@@ -53,6 +61,11 @@ export const api = {
   listStartup: () => call<StartupItem[]>("list_startup"),
   setStartupEnabled: (id: string, enabled: boolean) => call<void>("set_startup_enabled", { id, enabled }),
   shredFiles: (paths: string[], passes: number) => call<CleanReport>("shred_files", { paths, passes }),
+  licenseStatus: () => call<LicenseInfo>("license_status"),
+  licenseRefresh: (force: boolean) => call<LicenseInfo>("license_refresh", { force }),
+  licenseActivate: (key: string) => call<LicenseInfo>("license_activate", { key }),
+  licenseDeactivate: () => call<LicenseInfo>("license_deactivate"),
+  openCheckout: () => call<void>("open_checkout"),
 };
 
 // ---------------------------------------------------------------- pickers
@@ -82,6 +95,7 @@ export async function confirmAction(message: string, title: string, okLabel: str
 
 const MB = 1024 * 1024;
 const now = Math.floor(Date.now() / 1000);
+let demoLicense: LicenseStatus = { state: "free" };
 let demoStartup: StartupItem[] = [
   { id: "xdg:dropbox.desktop", name: "Dropbox", command: "dropbox start -i", source: "Autostart (user)", enabled: true },
   { id: "xdg:zoom.desktop", name: "Zoom", command: "/opt/zoom/ZoomLauncher", source: "Autostart (user)", enabled: true },
@@ -136,6 +150,21 @@ async function demo<T>(cmd: string, args?: Record<string, unknown>): Promise<T> 
       demoStartup = demoStartup.map((s) => (s.id === args?.id ? { ...s, enabled: Boolean(args?.enabled) } : s));
     },
     shred_files: () => ok(3 * MB, (args?.paths as string[]).length),
+    license_status: () => ({ status: demoLicense, canBuy: true }),
+    license_refresh: () => ({ status: demoLicense, canBuy: true }),
+    license_activate: () => {
+      const key = String(args?.key ?? "").trim();
+      if (!key.startsWith("sk_")) throw new Error("License key not found. Check the key in your purchase email and try again.");
+      demoLicense = { state: "pro", plan: "Pro", expires: null, offline: false, keyHint: `••••${key.slice(-4)}` };
+      return { status: demoLicense, canBuy: true };
+    },
+    license_deactivate: () => {
+      demoLicense = { state: "free" };
+      return { status: demoLicense, canBuy: true };
+    },
+    open_checkout: () => {
+      window.open("https://freemius.com", "_blank", "noopener");
+    },
   };
   const f = out[cmd];
   if (!f) throw new Error(`demo: unknown command ${cmd}`);

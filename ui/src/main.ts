@@ -8,9 +8,10 @@ import { h } from "./dom";
 import { dashboard } from "./views/dashboard";
 import { duplicates, largeFiles } from "./views/files";
 import { junk } from "./views/junk";
+import { pro, showProBadge } from "./views/pro";
 import { shredder, startup } from "./views/tools";
 
-const ALL: View[] = [dashboard, junk, largeFiles, duplicates, startup, shredder];
+const ALL: View[] = [dashboard, junk, largeFiles, duplicates, startup, shredder, pro];
 
 async function boot() {
   let caps: Capabilities;
@@ -49,6 +50,8 @@ async function boot() {
   }
   document.body.classList.toggle("mobile", caps.mobile);
   go(location.hash.slice(1) || "dashboard", false);
+  // Re-check the licence in the background (at most daily); never blocks the UI.
+  api.licenseRefresh(false).then(showProBadge).catch(() => {});
   if (!isTauri) ctx.status("Preview mode: showing sample data. Nothing on this computer is touched.", "info");
 }
 

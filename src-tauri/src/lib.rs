@@ -5,17 +5,180 @@
 //! All heavy work runs on the blocking pool so the UI never freezes.
 
 use std::path::PathBuf;
+use std::time::{Duration, SystemTime, UNIX_EPOCH};
 use sweepr_core::fsutil::{CleanReport, FileEntry};
 use sweepr_core::junk::{self, Category, CategoryReport};
+use sweepr_core::licensing::{
+    self, Config as LicenseConfig, Http, HttpResponse, LicenseStatus, Licensing,
+};
 use sweepr_core::ops::{self, DeleteMode, DupeSelection};
 use sweepr_core::{CancelToken, Capabilities, CoreError, dupes, large, shred, startup, system};
 use tauri::{Manager, State};
+use tauri_plugin_opener::OpenerExt;
 
 type CmdResult<T> = Result<T, CoreError>;
 
 struct AppState {
     cancel: CancelToken,
     categories: Vec<Category>,
+    license: LicenseConfig,
+    /// Folder holding license.json (the app's config dir).
+    license_dir: PathBuf,
+    http: UreqHttp,
+}
+
+// ---------------------------------------------------------------- licensing
+
+/// Real HTTP for licensing: TLS with the OS trust store, so it works behind
+/// corporate proxies; 4xx/5xx come back as responses, not errors.
+#[derive(Clone)]
+struct UreqHttp(ureq::Agent);
+
+impl UreqHttp {
+    fn new() -> Self {
+        use ureq::tls::{RootCerts, TlsConfig};
+        let agent: ureq::Agent = ureq::Agent::config_builder()
+            .http_status_as_error(false)
+            .timeout_global(Some(Duration::from_secs(20)))
+            .user_agent(format!("Sweepr/{}", env!("CARGO_PKG_VERSION")))
+            .tls_config(
+                TlsConfig::builder()
+                    .root_certs(RootCerts::PlatformVerifier)
+                    .build(),
+            )
+            .build()
+            .into();
+        UreqHttp(agent)
+    }
+}
+
+impl Http for UreqHttp {
+    fn send(
+        &self,
+        method: &str,
+        url: &str,
+        body: Option<&serde_json::Value>,
+        bearer: Option<&str>,
+    ) -> std::io::Result<HttpResponse> {
+        let auth = bearer.map(|t| format!("Bearer {t}"));
+        let res = match method {
+            "GET" => {
+                let mut r = self.0.get(url);
+                if let Some(a) = &auth {
+                    r = r.header("Authorization", a);
+                }
+                r.call()
+            }
+            "POST" | "PUT" => {
+                let mut r = if method == "POST" {
+                    self.0.post(url)
+                } else {
+                    self.0.put(url)
+                };
+                if let Some(a) = &auth {
+                    r = r.header("Authorization", a);
+                }
+                r.send_json(body.cloned().unwrap_or(serde_json::Value::Null))
+            }
+            m => return Err(std::io::Error::other(format!("unsupported method {m}"))),
+        };
+        let mut resp = res.map_err(std::io::Error::other)?;
+        let status = resp.status().as_u16();
+        let body = resp
+            .body_mut()
+            .with_config()
+            .limit(1024 * 1024)
+            .read_to_string()
+            .unwrap_or_default();
+        Ok(HttpResponse { status, body })
+    }
+}
+
+fn now() -> u64 {
+    SystemTime::now()
+        .duration_since(UNIX_EPOCH)
+        .map(|d| d.as_secs())
+        .unwrap_or(0)
+}
+
+#[derive(serde::Serialize)]
+#[serde(rename_all = "camelCase")]
+struct LicenseInfo {
+    status: LicenseStatus,
+    can_buy: bool,
+}
+
+fn license_info(state: &AppState) -> LicenseInfo {
+    let act = licensing::load(&state.license_dir);
+    LicenseInfo {
+        status: licensing::status(&state.license, act.as_ref(), now()),
+        can_buy: state.license.checkout_url().is_some(),
+    }
+}
+
+/// Runs a licensing action on the blocking pool (it does network I/O).
+async fn with_licensing<T: Send + 'static>(
+    state: &State<'_, AppState>,
+    f: impl FnOnce(&Licensing<'_, UreqHttp>) -> CmdResult<T> + Send + 'static,
+) -> CmdResult<T> {
+    let (cfg, dir, http) = (
+        state.license.clone(),
+        state.license_dir.clone(),
+        state.http.clone(),
+    );
+    tauri::async_runtime::spawn_blocking(move || {
+        let lic = Licensing {
+            cfg: &cfg,
+            http: &http,
+            dir: &dir,
+            app_version: env!("CARGO_PKG_VERSION"),
+        };
+        f(&lic)
+    })
+    .await
+    .map_err(|e| CoreError::Invalid(format!("background task failed: {e}")))?
+}
+
+#[tauri::command]
+fn license_status(state: State<'_, AppState>) -> LicenseInfo {
+    license_info(&state)
+}
+
+/// Re-checks with Freemius when due (or when `force`). Being offline isn't an
+/// error here: the status reports it and Pro keeps working within the grace period.
+#[tauri::command]
+async fn license_refresh(state: State<'_, AppState>, force: bool) -> CmdResult<LicenseInfo> {
+    let due = licensing::load(&state.license_dir)
+        .is_some_and(|a| force || licensing::needs_check(&a, now()));
+    if due && state.license.configured() {
+        let _ = with_licensing(&state, |l| l.refresh(now())).await;
+    }
+    Ok(license_info(&state))
+}
+
+#[tauri::command]
+async fn license_activate(state: State<'_, AppState>, key: String) -> CmdResult<LicenseInfo> {
+    let title = sysinfo::System::host_name().unwrap_or_else(|_| "Sweepr device".into());
+    with_licensing(&state, move |l| l.activate(&key, &title, now()).map(|_| ())).await?;
+    Ok(license_info(&state))
+}
+
+#[tauri::command]
+async fn license_deactivate(state: State<'_, AppState>) -> CmdResult<LicenseInfo> {
+    with_licensing(&state, |l| l.deactivate()).await?;
+    Ok(license_info(&state))
+}
+
+/// Opens Freemius checkout in the user's browser. The URL is built here from
+/// the baked-in product/plan IDs; the UI can't open arbitrary links.
+#[tauri::command]
+fn open_checkout(app: tauri::AppHandle, state: State<'_, AppState>) -> CmdResult<()> {
+    let url = state.license.checkout_url().ok_or_else(|| {
+        CoreError::Unsupported("purchasing isn't configured in this build".into())
+    })?;
+    app.opener()
+        .open_url(url, None::<&str>)
+        .map_err(|e| CoreError::Invalid(format!("couldn't open the browser: {e}")))
 }
 
 /// Runs `f` on the blocking pool with a fresh (reset) cancel token.
@@ -141,6 +304,7 @@ async fn shred_files(
 pub fn run() {
     tauri::Builder::default()
         .plugin(tauri_plugin_dialog::init())
+        .plugin(tauri_plugin_opener::init())
         .setup(|app| {
             let mut categories = junk::default_categories();
             // On mobile the app's own cache is the only junk we're allowed to reach.
@@ -150,9 +314,16 @@ pub fn run() {
                 std::fs::create_dir_all(&dir).ok();
                 categories.push(Category::app_cache(dir));
             }
+            let license_dir = app
+                .path()
+                .app_config_dir()
+                .unwrap_or_else(|_| std::env::temp_dir().join("sweepr"));
             app.manage(AppState {
                 cancel: CancelToken::new(),
                 categories,
+                license: LicenseConfig::from_build(),
+                license_dir,
+                http: UreqHttp::new(),
             });
             Ok(())
         })
@@ -169,6 +340,11 @@ pub fn run() {
             list_startup,
             set_startup_enabled,
             shred_files,
+            license_status,
+            license_refresh,
+            license_activate,
+            license_deactivate,
+            open_checkout,
         ])
         .run(tauri::generate_context!())
         .expect("error while running Sweepr");

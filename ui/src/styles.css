@@ -148,6 +148,17 @@ input[type="number"] { width: 110px; }
   background: var(--surface); border: 1px solid var(--border); border-radius: var(--radius); box-shadow: var(--shadow);
 }
 
+/* ---------- licence */
+.pro-badge { display: none; font-size: 0.65rem; font-weight: 700; letter-spacing: 0.06em; padding: 2px 6px; border-radius: 6px; background: var(--gradient); color: #fff; }
+body.is-pro .pro-badge { display: inline-block; }
+.license-card { gap: 14px; }
+.license-card.cta { background: linear-gradient(120deg, var(--blue-soft) 0%, var(--cyan-soft) 100%); border-color: #cfe3f7; }
+.license-card.ok { border-color: #a6e3c4; }
+.license-card.warn { border-color: #f5d0a9; background: #fffaf3; }
+.license-form { display: grid; gap: 8px; }
+.license-form input { flex: 1 1 260px; min-width: 0; padding: 9px 12px; border: 1px solid var(--border); border-radius: 9px; min-height: 40px; font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace; }
+.license-form input:focus-visible { outline: 3px solid var(--cyan); outline-offset: 1px; }
+
 /* ---------- switch (knob moves on screen → ease-in-out) */
 .switch { width: 46px; height: 28px; min-height: 28px; padding: 0; border-radius: 99px; background: var(--surface-2); border: 1px solid #c5d5ea; position: relative; flex: none; transition: background-color 150ms ease, border-color 150ms ease; }
 .switch .knob { position: absolute; top: 3px; left: 3px; width: 20px; height: 20px; border-radius: 50%; background: #fff; box-shadow: 0 1px 3px rgb(11 27 51 / 0.25); transition: transform 150ms var(--ease-in-out); }

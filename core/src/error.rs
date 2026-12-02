@@ -21,6 +21,9 @@ pub enum CoreError {
     Cancelled,
     #[error("not supported on this platform: {0}")]
     Unsupported(String),
+    /// A message from an outside service, already worded for the user.
+    #[error("{0}")]
+    Service(String),
 }
 
 impl CoreError {
