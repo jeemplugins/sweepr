@@ -1,0 +1,55 @@
+# Security checks that are licensed for private, proprietary code.
+name: security
+
+on:
+  push:
+    branches: ["main"]
+  pull_request:
+    branches: ["main"]
+  schedule:
+    # Weekly, so newly published vulnerabilities are caught without a push.
+    - cron: "41 6 * * 1"
+
+permissions:
+  contents: read
+
+jobs:
+  rust-dependencies:
+    name: Rust dependencies (cargo-deny)
+    runs-on: ubuntu-latest
+    strategy:
+      fail-fast: false
+      matrix:
+        # advisories: known vulnerabilities (RustSec). licenses/bans/sources: policy in deny.toml.
+        checks: [advisories, "licenses bans sources"]
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
+        with:
+          persist-credentials: false
+      - uses: EmbarkStudios/cargo-deny-action@bf6969bd3a28ab1842040f7b8c52369e73543eba # v2.1.5
+        with:
+          command: check ${{ matrix.checks }}
+
+  npm-dependencies:
+    name: JavaScript dependencies (npm audit)
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020 # v4.4.0
+        with:
+          node-version: 22
+      # Everything shipped in the app, and the build tools, separately.
+      - run: npm --prefix ui audit --omit=dev --audit-level=moderate
+      - run: npm --prefix ui audit --audit-level=high
+      - run: npm audit --audit-level=high
+
+  workflows:
+    name: GitHub Actions workflows (zizmor)
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
+        with:
+          persist-credentials: false
+      - run: pipx run zizmor==1.33.1 --offline --format github .github/workflows

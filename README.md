@@ -10,7 +10,7 @@
 </p>
 
 <p align="center">
-  <a href="https://github.com/jeemplugins/sweepr/actions/workflows/codeql.yml"><img src="https://github.com/jeemplugins/sweepr/actions/workflows/codeql.yml/badge.svg" alt="CodeQL Advanced"></a>
+  <a href="https://github.com/jeemplugins/sweepr/actions/workflows/security.yml"><img src="https://github.com/jeemplugins/sweepr/actions/workflows/security.yml/badge.svg" alt="security"></a>
   <a href="https://github.com/jeemplugins/sweepr/actions/workflows/ci.yml"><img src="https://github.com/jeemplugins/sweepr/actions/workflows/ci.yml/badge.svg" alt="ci"></a>
   <a href="https://github.com/jeemplugins/sweepr/actions/workflows/release.yml"><img src="https://github.com/jeemplugins/sweepr/actions/workflows/release.yml/badge.svg" alt="installers"></a>
 </p>
@@ -154,9 +154,10 @@ White background, blue `#1D4ED8` for actions, cyan `#06B6D4` for accents and the
 ```bash
 npm test                              # Rust tests + UI type-check
 cargo clippy --workspace --all-targets -- -D warnings
+cargo deny check                      # vulnerabilities, licences, sources (deny.toml)
 ```
 
-The core tests use real temp folders to cover traversal attempts, symlink escapes, the 24-hour age rule, hard links, cancellation, XDG overrides and LaunchAgent round-trips. CI runs them on Windows, macOS and Linux, and compile-checks Android and iOS.
+The core tests use real temp folders to cover traversal attempts, symlink escapes, the 24-hour age rule, hard links, cancellation, XDG overrides and LaunchAgent round-trips. CI runs them on Windows, macOS and Linux, and compile-checks Android and iOS. A weekly security workflow checks Rust and npm dependencies for known vulnerabilities, enforces the licence policy (no GPL dependencies), and scans the GitHub workflows with zizmor. CodeQL runs only while the repository is public, because its licence doesn't cover private proprietary code.
 
 ## Troubleshooting
 

@@ -6,7 +6,7 @@ on:
     branches: [main]
     tags: ["v*"]
     # Docs and CodeQL changes don't need new installers.
-    paths-ignore: ["**.md", "LICENSE", ".github/workflows/codeql.yml"]
+    paths-ignore: ["**.md", "LICENSE", "deny.toml", ".github/workflows/codeql.yml", ".github/workflows/security.yml"]
 
 jobs:
   build:
@@ -27,19 +27,20 @@ jobs:
     permissions:
       contents: write
     steps:
-      - uses: actions/checkout@v4
-      - uses: dtolnay/rust-toolchain@stable
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
         with:
+          persist-credentials: false
+      - uses: dtolnay/rust-toolchain@39008827e6b4319a349e9a42dfc90579dd25f1ca # stable
+        with:
+          toolchain: stable
           targets: ${{ matrix.name == 'macos' && 'aarch64-apple-darwin,x86_64-apple-darwin' || '' }}
-      - uses: swatinem/rust-cache@v2
-      - uses: actions/setup-node@v4
-        with: { node-version: 22 }
+      - run: node --version
       - if: matrix.name == 'linux'
         run: sudo apt-get update && sudo apt-get install -y libwebkit2gtk-4.1-dev librsvg2-dev patchelf
       - run: npm ci && npm --prefix ui ci
       - run: cargo test -p sweepr-core
       - run: npx tauri build ${{ matrix.args }}
-      - uses: actions/upload-artifact@v4
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
         with:
           name: Sweepr-${{ matrix.name }}
           if-no-files-found: error
@@ -50,20 +51,21 @@ jobs:
             target/release/bundle/deb/*.deb
             target/release/bundle/appimage/*.AppImage
       # Each platform adds its own files, so a slow Mac queue never holds up the Windows .exe.
-      - uses: softprops/action-gh-release@v2
-        with:
-          tag_name: v0.1.0
-          name: Sweepr 0.1.0
-          target_commitish: ${{ github.sha }}
-          prerelease: true
-          fail_on_unmatched_files: false
-          files: |
-            target/release/bundle/nsis/*.exe
-            target/release/bundle/msi/*.msi
-            target/universal-apple-darwin/release/bundle/dmg/*.dmg
-            target/release/bundle/deb/*.deb
-            target/release/bundle/appimage/*.AppImage
-          body: |
-            **Windows:** download `Sweepr_0.1.0_x64-setup.exe` and run it. If "Windows protected your PC" appears, click **More info → Run anyway** (the installer isn't code-signed yet).
-            **Mac (Intel and Apple Silicon):** download the `.dmg` and drag Sweepr to Applications. First launch: right-click the app → **Open** → **Open**.
-            **Linux:** `.deb` for Ubuntu/Debian, `.AppImage` for everything else.
+      # Uses the GitHub CLI preinstalled on runners rather than a third-party action.
+      - name: Publish to release
+        shell: bash
+        env:
+          GH_TOKEN: ${{ github.token }}
+          GH_REPO: ${{ github.repository }}
+          TAG: v0.1.0
+        run: |
+          shopt -s nullglob
+          files=(target/release/bundle/nsis/*.exe target/release/bundle/msi/*.msi
+                 target/universal-apple-darwin/release/bundle/dmg/*.dmg
+                 target/release/bundle/deb/*.deb target/release/bundle/appimage/*.AppImage)
+          if ! gh release view "$TAG" >/dev/null 2>&1; then
+            # Another platform may create it at the same moment; that's fine.
+            gh release create "$TAG" --title "Sweepr 0.1.0" --prerelease --target "$GITHUB_SHA" \
+              --notes-file .github/release-notes.md || gh release view "$TAG" >/dev/null
+          fi
+          gh release upload "$TAG" "${files[@]}" --clobber
