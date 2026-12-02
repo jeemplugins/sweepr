@@ -1,3 +1,6 @@
+// Copyright (c) 2026 Jassim T Mohammad (Jeem Plugins). All rights reserved.
+// SPDX-License-Identifier: LicenseRef-Sweepr-SAL-1.0
+
 //! Guards every delete. A `Scope` is a root the user (or a built-in junk
 //! target) granted; only paths strictly inside it can be removed.
 

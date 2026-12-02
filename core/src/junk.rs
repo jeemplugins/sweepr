@@ -1,3 +1,6 @@
+// Copyright (c) 2026 Jassim T Mohammad (Jeem Plugins). All rights reserved.
+// SPDX-License-Identifier: LicenseRef-Sweepr-SAL-1.0
+
 //! Junk categories (temp, caches, logs, trash, browser caches) and their
 //! scan / clean passes. Only *files* are removed; folders are left in place
 //! because apps expect their cache folders to exist.

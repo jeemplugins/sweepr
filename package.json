@@ -15,5 +15,7 @@
   },
   "devDependencies": {
     "@tauri-apps/cli": "^2.13.0"
-  }
+  },
+  "license": "SEE LICENSE IN LICENSE",
+  "author": "Jassim T Mohammad (Jeem Plugins)"
 }

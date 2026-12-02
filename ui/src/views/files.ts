@@ -1,3 +1,6 @@
+// Copyright (c) 2026 Jassim T Mohammad (Jeem Plugins). All rights reserved.
+// SPDX-License-Identifier: LicenseRef-Sweepr-SAL-1.0
+
 // Large Files and Duplicates share the folder picker, options and delete flow.
 
 import { api, confirmAction, pickFolder, type DeleteMode, type DupeGroup, type FileEntry } from "../api";

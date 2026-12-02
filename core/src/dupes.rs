@@ -1,3 +1,6 @@
+// Copyright (c) 2026 Jassim T Mohammad (Jeem Plugins). All rights reserved.
+// SPDX-License-Identifier: LicenseRef-Sweepr-SAL-1.0
+
 //! Duplicate finder: group by size → hash of the first 64 KiB → full BLAKE3.
 //! Hard links to the same file are not reported (deleting them frees nothing).
 

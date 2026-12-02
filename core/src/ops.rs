@@ -1,3 +1,6 @@
+// Copyright (c) 2026 Jassim T Mohammad (Jeem Plugins). All rights reserved.
+// SPDX-License-Identifier: LicenseRef-Sweepr-SAL-1.0
+
 //! Deleting user-chosen files (from Large Files / Duplicates), scoped to the scanned root.
 
 use crate::fsutil::CleanReport;

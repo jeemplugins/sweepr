@@ -1,3 +1,6 @@
+// Copyright (c) 2026 Jassim T Mohammad (Jeem Plugins). All rights reserved.
+// SPDX-License-Identifier: LicenseRef-Sweepr-SAL-1.0
+
 import { api, confirmAction, pickFiles, type StartupItem } from "../api";
 import { type View, emptyState, reportBox, summarize } from "../ctx";
 import { clear, h, splitPath } from "../dom";

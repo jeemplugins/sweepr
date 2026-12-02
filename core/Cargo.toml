@@ -2,6 +2,9 @@
 name = "sweepr-core"
 version = "0.1.0"
 edition = "2024"
+authors = ["Jassim T Mohammad <jassim.mohammad@jeemplugins.com>"]
+license-file = "../LICENSE"
+publish = false
 
 [dependencies]
 blake3 = "1.8.9"

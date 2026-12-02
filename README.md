@@ -171,6 +171,8 @@ The core tests use real temp folders to cover traversal attempts, symlink escape
 
 ## Contributing
 
+Contributions are welcome, and by submitting one you agree to the contribution terms in Section 5 of [LICENSE](LICENSE).
+
 1. Add logic to `core/` with a test next to it; keep `src-tauri/` as thin wrappers.
 2. Anything that deletes must go through `safety::Scope`. Add a test showing what it refuses.
 3. Write UI text that says what happens, starting with a verb ("Move to Trash", not "OK"). Errors should say what happened and what to do next.
@@ -183,4 +185,11 @@ Found a way to make Sweepr delete something it shouldn't? Please report it priva
 
 ## License
 
-[GPL-3.0](LICENSE). You can use, change and share Sweepr, and anything you distribute that's built on it must be released under the same license.
+Sweepr is **proprietary, source-available software**. Copyright © 2026 Jassim T Mohammad (Jeem Plugins). All rights reserved.
+
+- **You may** use the free edition, buy a Pro licence, and read, build and audit the source code to evaluate it, check its security, or prepare a contribution.
+- **You may not** redistribute it, publish modified versions, bypass licence checks, use the code in a competing product, or use it to train AI models.
+
+The full terms are in [LICENSE](LICENSE). For other uses, contact jassim.mohammad@jeemplugins.com.
+
+Third-party open-source components keep their own licences; see [THIRD_PARTY_NOTICES.md](THIRD_PARTY_NOTICES.md). Copies distributed before 2 December 2026 under GPL-3.0 stay under that licence for the people who received them.

@@ -1,3 +1,6 @@
+// Copyright (c) 2026 Jassim T Mohammad (Jeem Plugins). All rights reserved.
+// SPDX-License-Identifier: LicenseRef-Sweepr-SAL-1.0
+
 //! Tauri shell: thin, async command wrappers around `sweepr_core`.
 //! All heavy work runs on the blocking pool so the UI never freezes.
 

@@ -1,3 +1,6 @@
+// Copyright (c) 2026 Jassim T Mohammad (Jeem Plugins). All rights reserved.
+// SPDX-License-Identifier: LicenseRef-Sweepr-SAL-1.0
+
 //! Overwrite-then-delete. On SSDs and copy-on-write filesystems (APFS, Btrfs)
 //! overwriting can't guarantee old blocks are gone; the UI says so.
 

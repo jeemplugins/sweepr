@@ -1,3 +1,6 @@
+// Copyright (c) 2026 Jassim T Mohammad (Jeem Plugins). All rights reserved.
+// SPDX-License-Identifier: LicenseRef-Sweepr-SAL-1.0
+
 import "./styles.css";
 import { api, isTauri, type Capabilities } from "./api";
 import { type View, makeCtx } from "./ctx";

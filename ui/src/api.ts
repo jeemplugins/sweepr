@@ -1,3 +1,6 @@
+// Copyright (c) 2026 Jassim T Mohammad (Jeem Plugins). All rights reserved.
+// SPDX-License-Identifier: LicenseRef-Sweepr-SAL-1.0
+
 // Typed bridge to the Rust commands. Outside Tauri (plain `npm run dev` in a
 // browser) it falls back to demo data so the UI can be previewed and tested.
 

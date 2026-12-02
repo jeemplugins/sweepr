@@ -42,8 +42,8 @@
     "iOS": {
       "minimumSystemVersion": "14.0"
     },
-    "publisher": "Sweepr",
-    "copyright": "\u00a9 2026 Sweepr",
+    "publisher": "Jeem Plugins",
+    "copyright": "\u00a9 2026 Jassim T Mohammad (Jeem Plugins). All rights reserved.",
     "longDescription": "Sweepr cleans temporary files and caches, finds large and duplicate files, and manages startup apps. Everything is reviewed before removal.",
     "windows": {
       "webviewInstallMode": {
@@ -58,6 +58,7 @@
     "macOS": {
       "signingIdentity": "-",
       "minimumSystemVersion": "10.15"
-    }
+    },
+    "licenseFile": "../LICENSE"
   }
 }

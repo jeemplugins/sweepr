@@ -1,3 +1,6 @@
+// Copyright (c) 2026 Jassim T Mohammad (Jeem Plugins). All rights reserved.
+// SPDX-License-Identifier: LicenseRef-Sweepr-SAL-1.0
+
 import { api } from "../api";
 import type { View } from "../ctx";
 import { bytes, clear, h, meter } from "../dom";
