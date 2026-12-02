@@ -931,11 +931,34 @@ mod wire_format {
     #[test]
     fn error_messages_are_plain_and_actionable() {
         let m = |code, body: &str| api_error(code, body).to_string();
-        assert_eq!(m(404, r#"{"error":{"message":"License not found."}}"#), "License not found. Check the key in your purchase email and try again.");
-        assert_eq!(m(403, r#"{"error":{"message":"License activation limit reached"}}"#), "License activation limit reached.");
-        assert_eq!(m(502, "<html>bad gateway</html>"), "The licence server returned an error (HTTP 502). This is a problem on the licence server. Try again later.");
-        assert_eq!(m(429, "{}"), "The licence server returned an error (HTTP 429). Too many attempts. Wait a minute and try again.");
-        let off = offline_error(std::io::Error::new(std::io::ErrorKind::TimedOut, "timed out")).to_string();
-        assert!(off.starts_with("Couldn't reach the licence server") && !off.contains("refused:") && !off.contains("invalid input"));
+        assert_eq!(
+            m(404, r#"{"error":{"message":"License not found."}}"#),
+            "License not found. Check the key in your purchase email and try again."
+        );
+        assert_eq!(
+            m(
+                403,
+                r#"{"error":{"message":"License activation limit reached"}}"#
+            ),
+            "License activation limit reached."
+        );
+        assert_eq!(
+            m(502, "<html>bad gateway</html>"),
+            "The licence server returned an error (HTTP 502). This is a problem on the licence server. Try again later."
+        );
+        assert_eq!(
+            m(429, "{}"),
+            "The licence server returned an error (HTTP 429). Too many attempts. Wait a minute and try again."
+        );
+        let off = offline_error(std::io::Error::new(
+            std::io::ErrorKind::TimedOut,
+            "timed out",
+        ))
+        .to_string();
+        assert!(
+            off.starts_with("Couldn't reach the licence server")
+                && !off.contains("refused:")
+                && !off.contains("invalid input")
+        );
     }
 }
