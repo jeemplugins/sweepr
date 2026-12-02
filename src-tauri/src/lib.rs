@@ -9,7 +9,7 @@ use std::time::{Duration, SystemTime, UNIX_EPOCH};
 use sweepr_core::fsutil::{CleanReport, FileEntry};
 use sweepr_core::junk::{self, Category, CategoryReport};
 use sweepr_core::licensing::{
-    self, Config as LicenseConfig, Http, HttpResponse, LicenseStatus, Licensing,
+    self, Config as LicenseConfig, Device, Http, HttpResponse, LicenseStatus, Licensing,
 };
 use sweepr_core::ops::{self, DeleteMode, DupeSelection};
 use sweepr_core::{CancelToken, Capabilities, CoreError, dupes, large, shred, startup, system};
@@ -94,6 +94,14 @@ impl Http for UreqHttp {
     }
 }
 
+/// Name and OS version reported to Freemius for this install.
+fn this_device() -> Device {
+    Device {
+        title: sysinfo::System::host_name().unwrap_or_else(|_| "Sweepr device".into()),
+        platform_version: sysinfo::System::long_os_version().unwrap_or_default(),
+    }
+}
+
 fn now() -> u64 {
     SystemTime::now()
         .duration_since(UNIX_EPOCH)
@@ -106,6 +114,8 @@ fn now() -> u64 {
 struct LicenseInfo {
     status: LicenseStatus,
     can_buy: bool,
+    /// A renewal link that keeps the same licence key is available.
+    can_renew: bool,
 }
 
 fn license_info(state: &AppState) -> LicenseInfo {
@@ -113,6 +123,9 @@ fn license_info(state: &AppState) -> LicenseInfo {
     LicenseInfo {
         status: licensing::status(&state.license, act.as_ref(), now()),
         can_buy: state.license.checkout_url().is_some(),
+        can_renew: act
+            .as_ref()
+            .is_some_and(|a| state.license.renewal_url(a).is_some()),
     }
 }
 
@@ -132,6 +145,7 @@ async fn with_licensing<T: Send + 'static>(
             http: &http,
             dir: &dir,
             app_version: env!("CARGO_PKG_VERSION"),
+            device: this_device(),
         };
         f(&lic)
     })
@@ -158,8 +172,7 @@ async fn license_refresh(state: State<'_, AppState>, force: bool) -> CmdResult<L
 
 #[tauri::command]
 async fn license_activate(state: State<'_, AppState>, key: String) -> CmdResult<LicenseInfo> {
-    let title = sysinfo::System::host_name().unwrap_or_else(|_| "Sweepr device".into());
-    with_licensing(&state, move |l| l.activate(&key, &title, now()).map(|_| ())).await?;
+    with_licensing(&state, move |l| l.activate(&key, now()).map(|_| ())).await?;
     Ok(license_info(&state))
 }
 
@@ -300,6 +313,19 @@ async fn shred_files(
     blocking(&state, move |t| shred::shred_paths(&paths, passes, &t)).await
 }
 
+/// Opens Freemius checkout to renew or upgrade the saved licence, keeping its key.
+#[tauri::command]
+fn open_renewal(app: tauri::AppHandle, state: State<'_, AppState>) -> CmdResult<()> {
+    let url = licensing::load(&state.license_dir)
+        .and_then(|a| state.license.renewal_url(&a))
+        .ok_or_else(|| {
+            CoreError::Unsupported("there's no licence to renew on this computer".into())
+        })?;
+    app.opener()
+        .open_url(url, None::<&str>)
+        .map_err(|e| CoreError::Invalid(format!("couldn't open the browser: {e}")))
+}
+
 #[cfg_attr(mobile, tauri::mobile_entry_point)]
 pub fn run() {
     tauri::Builder::default()
@@ -345,6 +371,7 @@ pub fn run() {
             license_activate,
             license_deactivate,
             open_checkout,
+            open_renewal,
         ])
         .run(tauri::generate_context!())
         .expect("error while running Sweepr");

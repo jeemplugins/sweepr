@@ -68,6 +68,21 @@ impl Config {
         })
     }
 
+    /// Renews or upgrades an existing licence, keeping the same key.
+    /// Format from the Freemius App Integration guide.
+    pub fn renewal_url(&self, a: &Activation) -> Option<String> {
+        let product = self.product_id?;
+        let plan = a.plan_id.or(self.plan_id)?;
+        let mut url = format!(
+            "https://checkout.freemius.com/product/{product}/plan/{plan}/?license_key={}",
+            enc(&a.license_key)
+        );
+        if let Some(p) = a.pricing_id {
+            url.push_str(&format!("&pricing_id={p}"));
+        }
+        Some(url)
+    }
+
     /// Hosted Freemius checkout for Sweepr Pro.
     pub fn checkout_url(&self) -> Option<String> {
         let (p, plan) = (self.product_id?, self.plan_id?);
@@ -88,6 +103,8 @@ pub struct Activation {
     pub install_api_token: String,
     pub plan_id: Option<u64>,
     pub plan_name: Option<String>,
+    #[serde(default)]
+    pub pricing_id: Option<u64>,
     /// "YYYY-MM-DD HH:MM:SS" (UTC), or None for lifetime licences.
     pub expiration: Option<String>,
     pub cancelled: bool,
@@ -369,16 +386,24 @@ pub fn needs_check(act: &Activation, now: u64) -> bool {
 
 // ----------------------------------------------------------------- actions
 
+/// Describes this device to Freemius (shown in the dashboard's installs list).
+#[derive(Debug, Clone, Default)]
+pub struct Device {
+    pub title: String,
+    pub platform_version: String,
+}
+
 pub struct Licensing<'a, H: Http> {
     pub cfg: &'a Config,
     pub http: &'a H,
     /// Folder for license.json and the fallback device id.
     pub dir: &'a Path,
     pub app_version: &'a str,
+    pub device: Device,
 }
 
 impl<H: Http> Licensing<'_, H> {
-    pub fn activate(&self, license_key: &str, device_title: &str, now: u64) -> Result<Activation> {
+    pub fn activate(&self, license_key: &str, now: u64) -> Result<Activation> {
         let product = self.cfg.product()?;
         let key = license_key.trim();
         if key.is_empty() || key.len() > 256 || key.chars().any(char::is_whitespace) {
@@ -389,7 +414,7 @@ impl<H: Http> Licensing<'_, H> {
             "{}/v1/products/{product}/licenses/activate.json",
             self.cfg.api_base
         );
-        let body = json!({ "uid": uid, "license_key": key, "title": device_title, "version": self.app_version });
+        let body = json!({ "uid": uid, "license_key": key, "title": self.device.title, "version": self.app_version });
         let r = self
             .http
             .send("POST", &url, Some(&body), None)
@@ -417,11 +442,12 @@ impl<H: Http> Licensing<'_, H> {
                 .get("license_plan_name")
                 .and_then(Value::as_str)
                 .map(str::to_string),
+            pricing_id: v.get("license_pricing_id").and_then(as_u64),
             expiration: None,
             cancelled: false,
             last_checked: now,
             last_ok: now,
-            synced_version: Some(self.app_version.to_string()),
+            synced_version: Some(self.sync_marker()),
         };
         // The activation reply doesn't include the expiry; fetch it now, but
         // don't fail activation if this second call doesn't get through.
@@ -438,7 +464,7 @@ impl<H: Http> Licensing<'_, H> {
         };
         a.last_checked = now;
         let res = self.apply_validation(&mut a, now);
-        if res.is_ok() && a.synced_version.as_deref() != Some(self.app_version) {
+        if res.is_ok() && a.synced_version.as_deref() != Some(self.sync_marker().as_str()) {
             self.sync_install(&mut a);
         }
         save(self.dir, &a)?;
@@ -486,16 +512,28 @@ impl<H: Http> Licensing<'_, H> {
         }
     }
 
-    /// Reports the installed app version. Best effort: failures are ignored.
+    /// What was last reported; a change in either triggers a new sync.
+    fn sync_marker(&self) -> String {
+        format!("{}|{}", self.app_version, self.device.platform_version)
+    }
+
+    /// Updates the Install in Freemius (app version, device name, OS version).
+    /// Best effort and at most once per change, per the Freemius rate-limit advice.
     fn sync_install(&self, a: &mut Activation) {
         let url = format!("{}/v1/installs/{}.json", self.cfg.api_base, a.install_id);
-        let body = json!({ "version": self.app_version });
+        let mut body = json!({ "version": self.app_version });
+        if !self.device.title.is_empty() {
+            body["title"] = json!(self.device.title);
+        }
+        if !self.device.platform_version.is_empty() {
+            body["platform_version"] = json!(self.device.platform_version);
+        }
         if let Ok(r) = self
             .http
             .send("PUT", &url, Some(&body), Some(&a.install_api_token))
             && (200..300).contains(&r.status)
         {
-            a.synced_version = Some(self.app_version.to_string());
+            a.synced_version = Some(self.sync_marker());
         }
     }
 
@@ -582,6 +620,12 @@ mod tests {
             "offline",
         ))
     }
+    fn dev() -> Device {
+        Device {
+            title: "Jassim's PC".into(),
+            platform_version: "Windows 11 (26100)".into(),
+        }
+    }
     fn cfg() -> Config {
         Config {
             product_id: Some(123),
@@ -605,10 +649,9 @@ mod tests {
             http: &http,
             dir: d.path(),
             app_version: l,
+            device: dev(),
         };
-        let a = lic
-            .activate("  sk_ABC123xyz  ", "Jassim's PC", NOW)
-            .unwrap();
+        let a = lic.activate("  sk_ABC123xyz  ", NOW).unwrap();
         assert_eq!(
             (
                 a.install_id,
@@ -661,8 +704,9 @@ mod tests {
             http: &http,
             dir: d.path(),
             app_version: "1",
+            device: dev(),
         };
-        let e = lic.activate("sk_x", "pc", NOW).unwrap_err().to_string();
+        let e = lic.activate("sk_x", NOW).unwrap_err().to_string();
         assert_eq!(
             e, "License activation limit reached.",
             "shown as-is, no internal prefix"
@@ -675,15 +719,16 @@ mod tests {
             http: &http,
             dir: d.path(),
             app_version: "1",
+            device: dev(),
         };
         assert!(
-            lic.activate("sk_x", "pc", NOW)
+            lic.activate("sk_x", NOW)
                 .unwrap_err()
                 .to_string()
                 .contains("internet")
         );
         assert!(
-            lic.activate("bad key", "pc", NOW).is_err(),
+            lic.activate("bad key", NOW).is_err(),
             "whitespace inside key rejected before any request"
         );
     }
@@ -698,8 +743,9 @@ mod tests {
             http: &http,
             dir: d.path(),
             app_version: "1",
+            device: dev(),
         };
-        assert!(lic.activate("sk_x", "pc", NOW).is_ok());
+        assert!(lic.activate("sk_x", NOW).is_ok());
         assert!(super::status(&c, load(d.path()).as_ref(), NOW).is_pro());
     }
 
@@ -715,7 +761,8 @@ mod tests {
             cancelled: false,
             last_checked: NOW,
             last_ok: NOW,
-            synced_version: Some("1".into()),
+            synced_version: Some("1|Windows 11 (26100)".into()),
+            pricing_id: Some(42),
         };
         f(&mut a);
         save(dir, &a).unwrap();
@@ -732,6 +779,7 @@ mod tests {
             http: &http,
             dir: d.path(),
             app_version: "1",
+            device: dev(),
         };
         let later = NOW + 2 * DAY;
         assert!(lic.refresh(later).is_err());
@@ -761,6 +809,7 @@ mod tests {
             http: &http,
             dir: d.path(),
             app_version: "1",
+            device: dev(),
         };
         assert!(lic.refresh(NOW + DAY).is_err());
         assert!(matches!(
@@ -777,6 +826,7 @@ mod tests {
             http: &http,
             dir: d.path(),
             app_version: "1",
+            device: dev(),
         };
         lic.refresh(NOW).unwrap();
         assert!(matches!(
@@ -799,6 +849,7 @@ mod tests {
             http: &http,
             dir: d.path(),
             app_version: "1.0",
+            device: dev(),
         };
         lic.refresh(NOW).unwrap();
         let calls = http.calls.borrow();
@@ -811,9 +862,63 @@ mod tests {
             ("PUT", "https://api.test/v1/installs/7.json", Some("tok"))
         );
         assert_eq!(
-            load(d.path()).unwrap().synced_version.as_deref(),
-            Some("1.0")
+            calls[1].2.as_ref().unwrap(),
+            &json!({"version": "1.0", "title": "Jassim's PC", "platform_version": "Windows 11 (26100)"})
         );
+        assert_eq!(
+            load(d.path()).unwrap().synced_version.as_deref(),
+            Some("1.0|Windows 11 (26100)")
+        );
+    }
+
+    #[test]
+    fn no_resync_when_nothing_changed_and_resync_after_os_upgrade() {
+        let d = tempfile::tempdir().unwrap();
+        let c = cfg();
+        saved(d.path(), |_| {});
+        let valid = r#"{"expiration":null,"is_cancelled":false}"#;
+        let http = Fake::new(vec![ok(valid)]);
+        let lic = Licensing {
+            cfg: &c,
+            http: &http,
+            dir: d.path(),
+            app_version: "1",
+            device: dev(),
+        };
+        lic.refresh(NOW).unwrap();
+        assert_eq!(http.calls.borrow().len(), 1, "same version and OS: no PUT");
+
+        let http = Fake::new(vec![ok(valid), ok("{}")]);
+        let upgraded = Device {
+            title: "Jassim's PC".into(),
+            platform_version: "Windows 12".into(),
+        };
+        let lic = Licensing {
+            cfg: &c,
+            http: &http,
+            dir: d.path(),
+            app_version: "1",
+            device: upgraded,
+        };
+        lic.refresh(NOW).unwrap();
+        assert_eq!(http.calls.borrow()[1].0, "PUT");
+    }
+
+    #[test]
+    fn renewal_link_keeps_the_same_key() {
+        let d = tempfile::tempdir().unwrap();
+        saved(d.path(), |a| a.license_key = "sk_a+b c".into());
+        let a = load(d.path()).unwrap();
+        assert_eq!(
+            cfg().renewal_url(&a).unwrap(),
+            "https://checkout.freemius.com/product/123/plan/9/?license_key=sk_a%2Bb%20c&pricing_id=42"
+        );
+        let none = Config {
+            product_id: None,
+            plan_id: None,
+            api_base: String::new(),
+        };
+        assert!(none.renewal_url(&a).is_none());
     }
 
     #[test]
@@ -827,6 +932,7 @@ mod tests {
             http: &http,
             dir: d.path(),
             app_version: "1",
+            device: dev(),
         };
         assert!(lic.deactivate().is_err());
         assert!(
@@ -840,6 +946,7 @@ mod tests {
             http: &http,
             dir: d.path(),
             app_version: "1",
+            device: dev(),
         };
         lic.deactivate().unwrap();
         assert!(load(d.path()).is_none());
@@ -865,8 +972,9 @@ mod tests {
             http: &http,
             dir: d.path(),
             app_version: "1",
+            device: dev(),
         };
-        assert!(lic.activate("sk_x", "pc", NOW).is_err());
+        assert!(lic.activate("sk_x", NOW).is_err());
         assert_eq!(super::status(&c, None, NOW), LicenseStatus::NotConfigured);
         assert!(c.checkout_url().is_none());
         assert_eq!(

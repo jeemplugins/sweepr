@@ -31,7 +31,7 @@ export type LicenseStatus =
   | { state: "expired"; plan: string | null; expired: string; keyHint: string }
   | { state: "cancelled"; keyHint: string }
   | { state: "checkRequired"; keyHint: string };
-export interface LicenseInfo { status: LicenseStatus; canBuy: boolean }
+export interface LicenseInfo { status: LicenseStatus; canBuy: boolean; canRenew: boolean }
 
 export const isTauri = typeof window !== "undefined" && "__TAURI_INTERNALS__" in window;
 
@@ -66,6 +66,7 @@ export const api = {
   licenseActivate: (key: string) => call<LicenseInfo>("license_activate", { key }),
   licenseDeactivate: () => call<LicenseInfo>("license_deactivate"),
   openCheckout: () => call<void>("open_checkout"),
+  openRenewal: () => call<void>("open_renewal"),
 };
 
 // ---------------------------------------------------------------- pickers
@@ -150,17 +151,20 @@ async function demo<T>(cmd: string, args?: Record<string, unknown>): Promise<T> 
       demoStartup = demoStartup.map((s) => (s.id === args?.id ? { ...s, enabled: Boolean(args?.enabled) } : s));
     },
     shred_files: () => ok(3 * MB, (args?.paths as string[]).length),
-    license_status: () => ({ status: demoLicense, canBuy: true }),
-    license_refresh: () => ({ status: demoLicense, canBuy: true }),
+    license_status: () => ({ status: demoLicense, canBuy: true, canRenew: demoLicense.state !== "free" }),
+    license_refresh: () => ({ status: demoLicense, canBuy: true, canRenew: demoLicense.state !== "free" }),
     license_activate: () => {
       const key = String(args?.key ?? "").trim();
       if (!key.startsWith("sk_")) throw new Error("License key not found. Check the key in your purchase email and try again.");
       demoLicense = { state: "pro", plan: "Pro", expires: null, offline: false, keyHint: `••••${key.slice(-4)}` };
-      return { status: demoLicense, canBuy: true };
+      return { status: demoLicense, canBuy: true, canRenew: true };
     },
     license_deactivate: () => {
       demoLicense = { state: "free" };
-      return { status: demoLicense, canBuy: true };
+      return { status: demoLicense, canBuy: true, canRenew: false };
+    },
+    open_renewal: () => {
+      window.open("https://freemius.com", "_blank", "noopener");
     },
     open_checkout: () => {
       window.open("https://freemius.com", "_blank", "noopener");

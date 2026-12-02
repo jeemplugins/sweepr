@@ -194,6 +194,12 @@ Sweepr Pro is sold and licensed through [Freemius](https://freemius.com). Buyers
    - `FREEMIUS_PLAN_ID`: the Pro plan ID
 3. Push or re-run **installers**. Official builds now include the IDs; local builds pick them up from the same names prefixed with `SWEEPR_` (for example `SWEEPR_FREEMIUS_PRODUCT_ID=12345 npm run build`).
 
+**Renewals and upgrades** open Freemius checkout with the customer's existing key (`/product/{id}/plan/{plan}/?license_key=…&pricing_id=…`), so they keep one licence instead of buying a second. Each install also reports its app version, device name and OS version to Freemius, only when one of them changes.
+
+**Downloads for customers:** add the installers as *custom download links* in the Freemius dashboard. They must be publicly reachable, and release files in a private GitHub repo aren't, so host them on jeemplugins.com or a public releases-only repo.
+
+**Testing purchases:** use the **Sandbox** link from **Plans → Get Checkout** in the Freemius dashboard with a test card. In-app sandbox tokens need the secret key, so they're intentionally not built into the app.
+
 **Never put the Freemius secret key in the app or this repo.** Anything that needs it (upgrade links, webhooks) belongs on a server.
 
 **Marking features as Pro:** check `licenseStatus().status.state === "pro"` in the UI, and the same status in Rust (`licensing::status(..).is_pro()`) before doing the work, so a modified UI can't unlock it.

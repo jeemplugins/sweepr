@@ -40,10 +40,13 @@ function draw(root: HTMLElement, ctx: Ctx, info: LicenseInfo) {
   const s = info.status;
   const redraw = (next: LicenseInfo) => draw(root, ctx, next);
 
+  // Expired or cancelled licences renew the same key when possible, so the
+  // customer keeps one licence instead of buying a second.
+  const renewing = s.state !== "free" && info.canRenew;
   const buy = () =>
     h("button", { class: "primary", onclick: async () => {
       try {
-        await api.openCheckout();
+        await (renewing ? api.openRenewal() : api.openCheckout());
         ctx.status("Checkout opened in your browser. Your licence key will arrive by email.", "info");
       } catch (e) {
         ctx.status((e as Error).message, "error");
@@ -52,7 +55,9 @@ function draw(root: HTMLElement, ctx: Ctx, info: LicenseInfo) {
 
   const keyForm = (label: string) => {
     const input = h("input", { type: "text", id: "license-key", autocomplete: "off", spellcheck: false, placeholder: "sk_…", "aria-describedby": "license-help" });
-    const submit = h("button", { type: "submit", class: s.state === "free" ? "" : "primary" }, "Activate");
+    // Secondary whenever a Buy/Renew button is the main action on screen.
+    const hasPurchase = info.canBuy || (s.state !== "free" && info.canRenew);
+    const submit = h("button", { type: "submit", class: hasPurchase ? "" : "primary" }, "Activate");
     const form = h("form", { class: "license-form" },
       h("label", { for: "license-key", class: "row-title" }, label),
       h("div", { class: "toolbar" }, input, submit),
@@ -126,7 +131,7 @@ function draw(root: HTMLElement, ctx: Ctx, info: LicenseInfo) {
       clear(root,
         card("Your Sweepr Pro licence has expired", "warn",
           h("p", {}, `It expired on ${fmtDate(s.expired)} (key ${s.keyHint}). Renew it to keep using Pro features.`),
-          h("div", { class: "toolbar wrap" }, info.canBuy ? buy() : null, checkNow(), remove("Remove licence"))),
+          h("div", { class: "toolbar wrap" }, info.canBuy || info.canRenew ? buy() : null, checkNow(), remove("Remove licence"))),
         card("Have a different key?", "", keyForm("Licence key")));
       return;
 
