@@ -11,7 +11,9 @@
   --bg: #ffffff;
   --surface: #ffffff;
   --surface-2: #f2f7fd;
-  --border: #dbe5f1;
+  --border: #dbe5f1; /* decorative dividers only */
+  --control-border: #7a8ca6; /* edges of inputs and switches: 3.4:1 on white (WCAG 1.4.11) */
+  --focus: #0e7490; /* focus ring: 5.4:1 on white, so it is visible on every surface */
   --text: #0b1b33;
   --muted: #4a5d78; /* 6.6:1 on white */
   --blue: #1d4ed8; /* white text on it: 6.7:1 */
@@ -47,7 +49,7 @@ h1 { font-size: 1.5rem; letter-spacing: -0.01em; }
 h2 { font-size: 1rem; margin-bottom: 12px; }
 p { margin: 0; }
 
-:focus-visible { outline: 3px solid var(--cyan); outline-offset: 2px; border-radius: 6px; }
+:focus-visible { outline: 3px solid var(--focus); outline-offset: 2px; border-radius: 6px; }
 .skip { position: absolute; left: -999px; top: 8px; background: var(--surface); padding: 8px 12px; z-index: 30; }
 .skip:focus { left: 8px; }
 
@@ -91,8 +93,8 @@ button.danger { background: var(--danger); border-color: var(--danger); color: #
   button.danger:hover:not(:disabled) { background: #912018; border-color: #912018; }
 }
 
-input[type="checkbox"] { width: 18px; height: 18px; accent-color: var(--blue); flex: none; margin: 0; }
-input[type="number"], select { padding: 7px 10px; border: 1px solid var(--border); border-radius: 8px; background: var(--surface); min-height: 40px; }
+input[type="checkbox"] { width: 20px; height: 20px; accent-color: var(--blue); flex: none; margin: 0; }
+input[type="number"], select { padding: 7px 10px; border: 1px solid var(--control-border); border-radius: 8px; background: var(--surface); min-height: 40px; }
 input[type="number"] { width: 110px; }
 
 .toolbar { display: flex; gap: 12px; align-items: center; }
@@ -136,6 +138,8 @@ input[type="number"] { width: 110px; }
 .row { display: flex; gap: 14px; align-items: center; padding: 10px 16px; min-height: 56px; }
 .row + .row, .list li + li { border-top: 1px solid var(--border); }
 .row label { cursor: pointer; }
+/* The whole file cell is the checkbox's label, so the click target is the row, not a 20px box. */
+.row label.file { display: grid; }
 .row-title { display: block; font-weight: 500; overflow-wrap: anywhere; }
 .row-sub { display: block; color: var(--muted); font-size: 0.85rem; font-weight: 400; }
 .file { display: grid; }
@@ -160,7 +164,7 @@ body.is-pro .pro-badge { display: inline-block; }
 .license-form input:focus-visible { outline: 3px solid var(--cyan); outline-offset: 1px; }
 
 /* ---------- switch (knob moves on screen → ease-in-out) */
-.switch { width: 46px; height: 28px; min-height: 28px; padding: 0; border-radius: 99px; background: var(--surface-2); border: 1px solid #c5d5ea; position: relative; flex: none; transition: background-color 150ms ease, border-color 150ms ease; }
+.switch { width: 46px; height: 28px; min-height: 28px; padding: 0; border-radius: 99px; background: var(--surface-2); border: 1px solid var(--control-border); position: relative; flex: none; transition: background-color 150ms ease, border-color 150ms ease; }
 .switch .knob { position: absolute; top: 3px; left: 3px; width: 20px; height: 20px; border-radius: 50%; background: #fff; box-shadow: 0 1px 3px rgb(11 27 51 / 0.25); transition: transform 150ms var(--ease-in-out); }
 .switch[aria-checked="true"] { background: var(--blue); border-color: var(--blue); }
 .switch[aria-checked="true"] .knob { transform: translateX(18px); }

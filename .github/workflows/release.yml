@@ -62,15 +62,18 @@ jobs:
         env:
           GH_TOKEN: ${{ github.token }}
           GH_REPO: ${{ github.repository }}
-          TAG: v0.1.0
+        # Tag, title and notes follow the app version, so a new version never overwrites the last release.
         run: |
+          VERSION=$(node -p "require('./src-tauri/tauri.conf.json').version")
+          TAG="v$VERSION"
+          sed "s/{{VERSION}}/$VERSION/g" .github/release-notes.md > "$RUNNER_TEMP/notes.md"
           shopt -s nullglob
           files=(target/release/bundle/nsis/*.exe target/release/bundle/msi/*.msi
                  target/universal-apple-darwin/release/bundle/dmg/*.dmg
                  target/release/bundle/deb/*.deb target/release/bundle/appimage/*.AppImage)
           if ! gh release view "$TAG" >/dev/null 2>&1; then
             # Another platform may create it at the same moment; that's fine.
-            gh release create "$TAG" --title "Sweepr 0.1.0" --prerelease --target "$GITHUB_SHA" \
-              --notes-file .github/release-notes.md || gh release view "$TAG" >/dev/null
+            gh release create "$TAG" --title "Sweepr $VERSION" --prerelease --target "$GITHUB_SHA" \
+              --notes-file "$RUNNER_TEMP/notes.md" || gh release view "$TAG" >/dev/null
           fi
           gh release upload "$TAG" "${files[@]}" --clobber

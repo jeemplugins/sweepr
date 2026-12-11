@@ -1,6 +1,6 @@
 [package]
 name = "sweepr-core"
-version = "0.1.0"
+version = "0.2.0"
 edition = "2024"
 authors = ["Jassim T Mohammad <jassim.mohammad@jeemplugins.com>"]
 license-file = "../LICENSE"
@@ -10,14 +10,14 @@ publish = false
 blake3 = "1.8.9"
 dirs = "7.0.0"
 dunce = "1.0.5"
-getrandom = "0.4.3"
+getrandom = "0.4.4"
 plist = "1.10.5"
 rayon = "1.12.0"
-serde = { version = "1.0.229", features = ["derive"] }
+serde = { version = "1.0.230", features = ["derive"] }
 serde_json = "1.0.154"
 sysinfo = "0.40.5"
 thiserror = "2.0.21"
-walkdir = "2.5.1"
+walkdir = "3.1.0"
 
 [dev-dependencies]
 tempfile = "3.27.0"

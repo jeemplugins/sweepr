@@ -27,6 +27,9 @@ export function makeCtx(caps: Capabilities, go: (v: string) => void): Ctx {
   const overlay = document.getElementById("busy")!;
   const busyLabel = document.getElementById("busy-label")!;
   const cancelBtn = document.getElementById("busy-cancel") as HTMLButtonElement;
+  // While the busy dialog is open, everything behind it is inert, so Tab and
+  // screen-reader browsing can't reach controls the overlay is covering.
+  const app = document.querySelector<HTMLElement>(".app");
   let running = false;
 
   const requestCancel = () => {
@@ -61,6 +64,7 @@ export function makeCtx(caps: Capabilities, go: (v: string) => void): Ctx {
       busyLabel.textContent = label;
       cancelBtn.disabled = false;
       overlay.hidden = false;
+      if (app) app.inert = true;
       document.querySelector("main")?.setAttribute("aria-busy", "true");
       cancelBtn.focus();
       try {
@@ -72,6 +76,7 @@ export function makeCtx(caps: Capabilities, go: (v: string) => void): Ctx {
       } finally {
         running = false;
         overlay.hidden = true;
+        if (app) app.inert = false;
         document.querySelector("main")?.removeAttribute("aria-busy");
         // The trigger may have been re-rendered; fall back to the page heading.
         (returnFocus?.isConnected ? returnFocus : document.getElementById("view-title"))?.focus();
@@ -83,10 +88,13 @@ export function makeCtx(caps: Capabilities, go: (v: string) => void): Ctx {
 
 /** Human summary of a destructive operation, shown in the status bar and on the page. */
 export function summarize(r: CleanReport, verb = "Removed"): { text: string; tone: Tone } {
-  const parts = [`${verb} ${count(r.filesDeleted)} file${r.filesDeleted === 1 ? "" : "s"}${r.bytesFreed ? `, freed ${bytes(r.bytesFreed)}` : ""}.`];
+  const parts: string[] = [];
+  if (r.stopped) parts.push("Stopped before finishing.");
+  parts.push(`${verb} ${count(r.filesDeleted)} file${r.filesDeleted === 1 ? "" : "s"}${r.bytesFreed ? `, freed ${bytes(r.bytesFreed)}` : ""}.`);
   if (r.skipped) parts.push(`${count(r.skipped)} skipped because an app is using them or they belong to the system. That's normal.`);
   if (r.failed) parts.push(`${count(r.failed)} couldn't be removed. Open "Show problems" for details.`);
-  return { text: parts.join(" "), tone: r.failed && !r.filesDeleted ? "error" : "success" };
+  const tone: Tone = r.failed && !r.filesDeleted ? "error" : r.stopped ? "info" : "success";
+  return { text: parts.join(" "), tone };
 }
 
 export function reportBox(r: CleanReport, verb?: string): HTMLElement {

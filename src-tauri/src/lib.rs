@@ -5,6 +5,7 @@
 //! All heavy work runs on the blocking pool so the UI never freezes.
 
 use std::path::PathBuf;
+use std::sync::Mutex;
 use std::time::{Duration, SystemTime, UNIX_EPOCH};
 use sweepr_core::fsutil::{CleanReport, FileEntry};
 use sweepr_core::junk::{self, Category, CategoryReport};
@@ -19,7 +20,9 @@ use tauri_plugin_opener::OpenerExt;
 type CmdResult<T> = Result<T, CoreError>;
 
 struct AppState {
-    cancel: CancelToken,
+    /// One token per running task. A single shared token used to be reset by
+    /// each new task, which could silently undo a Cancel the user had pressed.
+    running: Mutex<Vec<CancelToken>>,
     categories: Vec<Category>,
     license: LicenseConfig,
     /// Folder holding license.json (the app's config dir).
@@ -194,16 +197,25 @@ fn open_checkout(app: tauri::AppHandle, state: State<'_, AppState>) -> CmdResult
         .map_err(|e| CoreError::Invalid(format!("couldn't open the browser: {e}")))
 }
 
-/// Runs `f` on the blocking pool with a fresh (reset) cancel token.
+impl AppState {
+    fn running(&self) -> std::sync::MutexGuard<'_, Vec<CancelToken>> {
+        // A panic while holding this lock can't leave the Vec inconsistent.
+        self.running.lock().unwrap_or_else(|e| e.into_inner())
+    }
+}
+
+/// Runs `f` on the blocking pool with its own cancel token, registered so the
+/// `cancel` command can reach it until it finishes.
 async fn blocking<T: Send + 'static>(
     state: &State<'_, AppState>,
     f: impl FnOnce(CancelToken) -> CmdResult<T> + Send + 'static,
 ) -> CmdResult<T> {
-    let token = state.cancel.clone();
-    token.reset();
-    tauri::async_runtime::spawn_blocking(move || f(token))
-        .await
-        .map_err(|e| CoreError::Invalid(format!("background task failed: {e}")))?
+    let token = CancelToken::new();
+    state.running().push(token.clone());
+    let task_token = token.clone();
+    let out = tauri::async_runtime::spawn_blocking(move || f(task_token)).await;
+    state.running().retain(|t| !t.same_as(&token));
+    out.map_err(|e| CoreError::Invalid(format!("background task failed: {e}")))?
 }
 
 #[tauri::command]
@@ -220,7 +232,9 @@ async fn system_info() -> CmdResult<system::SystemInfo> {
 
 #[tauri::command]
 fn cancel(state: State<'_, AppState>) {
-    state.cancel.cancel();
+    for t in state.running().iter() {
+        t.cancel();
+    }
 }
 
 #[tauri::command]
@@ -276,7 +290,7 @@ async fn delete_files(
     paths: Vec<PathBuf>,
     mode: DeleteMode,
 ) -> CmdResult<CleanReport> {
-    blocking(&state, move |_| ops::delete_paths(&root, &paths, mode)).await
+    blocking(&state, move |t| ops::delete_paths(&root, &paths, mode, &t)).await
 }
 
 #[tauri::command]
@@ -286,8 +300,8 @@ async fn delete_duplicates(
     selections: Vec<DupeSelection>,
     mode: DeleteMode,
 ) -> CmdResult<CleanReport> {
-    blocking(&state, move |_| {
-        ops::delete_duplicates(&root, &selections, mode)
+    blocking(&state, move |t| {
+        ops::delete_duplicates(&root, &selections, mode, &t)
     })
     .await
 }
@@ -339,13 +353,14 @@ pub fn run() {
             {
                 std::fs::create_dir_all(&dir).ok();
                 categories.push(Category::app_cache(dir));
+                junk::assign_exclusions(&mut categories);
             }
             let license_dir = app
                 .path()
                 .app_config_dir()
                 .unwrap_or_else(|_| std::env::temp_dir().join("sweepr"));
             app.manage(AppState {
-                cancel: CancelToken::new(),
+                running: Mutex::new(Vec::new()),
                 categories,
                 license: LicenseConfig::from_build(),
                 license_dir,

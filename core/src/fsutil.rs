@@ -29,9 +29,10 @@ pub fn epoch_secs(t: SystemTime) -> Option<u64> {
     t.duration_since(UNIX_EPOCH).ok().map(|d| d.as_secs())
 }
 
-/// Age of a file in seconds based on mtime. `None` when unknown.
-pub fn age_secs(meta: &Metadata, now: SystemTime) -> Option<u64> {
-    let m = meta.modified().ok()?;
+/// Age in seconds of a file last modified at `modified`. `None` when unknown.
+/// A modification time in the future counts as age 0 (i.e. "fresh").
+pub fn age_secs(modified: Option<SystemTime>, now: SystemTime) -> Option<u64> {
+    let m = modified?;
     Some(now.duration_since(m).map(|d| d.as_secs()).unwrap_or(0))
 }
 
@@ -55,6 +56,8 @@ pub struct CleanReport {
     /// Unexpected failures; the first few are kept in `failures`.
     pub failed: u64,
     pub failures: Vec<String>,
+    /// The user pressed Cancel part-way. Counts above cover what was done before that.
+    pub stopped: bool,
 }
 
 impl CleanReport {
@@ -85,6 +88,7 @@ impl CleanReport {
         self.bytes_freed += o.bytes_freed;
         self.skipped += o.skipped;
         self.failed += o.failed;
+        self.stopped |= o.stopped;
         for f in o.failures {
             if self.failures.len() < Self::MAX_FAILURES {
                 self.failures.push(f);

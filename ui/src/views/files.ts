@@ -32,7 +32,7 @@ function numberField(id: string, text: string, value: number, min: number, max: 
 
 function hiddenToggle(id: string) {
   const input = h("input", { type: "checkbox", id });
-  return { input, el: h("label", { class: "check", for: id }, input, "Include hidden folders") };
+  return { input, el: h("label", { class: "check", for: id }, input, "Include hidden files and folders") };
 }
 
 function readNum(i: HTMLInputElement, fallback: number) {
@@ -57,9 +57,13 @@ function removeLabel(ctx: Ctx) {
   return ctx.caps.trash ? `Move to ${trashName(ctx)}` : "Delete selected";
 }
 
-function fileCells(f: FileEntry) {
+/** Name, folder, size and date. The name/folder cell is the checkbox's label, so the whole row text toggles it. */
+function fileCells(f: FileEntry, boxId: string) {
   const [dir, name] = splitPath(f.path);
-  return [h("span", { class: "grow file" }, h("span", { class: "row-title" }, name), h("span", { class: "row-sub path", title: f.path }, dir)), h("span", { class: "size" }, bytes(f.bytes), h("span", { class: "row-sub" }, date(f.modified)))];
+  return [
+    h("label", { class: "grow file", for: boxId }, h("span", { class: "row-title" }, name), h("span", { class: "row-sub path", title: f.path }, dir)),
+    h("span", { class: "size" }, bytes(f.bytes), h("span", { class: "row-sub" }, date(f.modified))),
+  ];
 }
 
 // ----------------------------------------------------------------- Large
@@ -96,9 +100,9 @@ export const largeFiles: View = {
       const list = h("ul", { class: "list", "aria-label": "Large files" });
       files.forEach((f, i) => {
         const id = `lf-${i}`;
-        const box = h("input", { type: "checkbox", id, "aria-label": `Select ${f.path}` });
+        const box = h("input", { type: "checkbox", id });
         box.addEventListener("change", () => { box.checked ? selected.add(f.path) : selected.delete(f.path); update(); });
-        list.append(h("li", { class: "row" }, box, ...fileCells(f)));
+        list.append(h("li", { class: "row" }, box, ...fileCells(f, id)));
       });
       delBtn.addEventListener("click", async () => {
         const paths = [...selected];
@@ -173,10 +177,10 @@ export const duplicates: View = {
         boxes[gi] = [];
         g.files.forEach((f, fi) => {
           const id = `dg-${gi}-${fi}`;
-          const box = h("input", { type: "checkbox", id, checked: del[gi]!.has(f.path), "aria-label": `Remove ${f.path}` });
+          const box = h("input", { type: "checkbox", id, checked: del[gi]!.has(f.path), "aria-describedby": "dup-keep-hint" });
           box.addEventListener("change", () => { box.checked ? del[gi]!.add(f.path) : del[gi]!.delete(f.path); update(); });
           boxes[gi]!.push(box);
-          fs.append(h("div", { class: "row" }, box, ...fileCells(f)));
+          fs.append(h("div", { class: "row" }, box, ...fileCells(f, id)));
         });
         list.append(fs);
       });
@@ -192,7 +196,7 @@ export const duplicates: View = {
         ctx.status(s.text, s.tone);
         await find(reportBox(r, mode === "trash" ? "Moved" : "Deleted"));
       });
-      clear(body, note ?? null, h("p", { class: "hint" }, "The oldest copy in each set is kept by default. At least one copy is always kept."), list,
+      clear(body, note ?? null, h("p", { class: "hint", id: "dup-keep-hint" }, "Ticked copies are removed. The oldest copy in each set is kept by default, at least one copy is always kept, and every copy is checked again just before removal."), list,
         h("div", { class: "footer-bar" }, h("span", { class: "grow" }, "Selected: ", sel), delBtn));
       update();
     }

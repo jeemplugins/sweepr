@@ -30,3 +30,26 @@ jobs:
         with: { toolchain: stable, targets: "aarch64-linux-android,aarch64-apple-ios" }
       - run: cargo check -p sweepr-core --target aarch64-linux-android
       - run: cargo check -p sweepr-core --target aarch64-apple-ios
+
+  ui:
+    # Type-checks and builds the web UI the app ships.
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
+        with:
+          persist-credentials: false
+      - run: npm --prefix ui ci
+      - run: npm --prefix ui run build
+
+  shell:
+    # The Tauri shell (src-tauri) isn't a default workspace member, so check it explicitly.
+    runs-on: ubuntu-22.04
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
+        with:
+          persist-credentials: false
+      - uses: dtolnay/rust-toolchain@39008827e6b4319a349e9a42dfc90579dd25f1ca # stable
+        with: { toolchain: stable, components: clippy }
+      - run: sudo apt-get update && sudo apt-get install -y libwebkit2gtk-4.1-dev librsvg2-dev
+      - run: npm --prefix ui ci && npm --prefix ui run build
+      - run: cargo clippy -p sweepr --all-targets -- -D warnings

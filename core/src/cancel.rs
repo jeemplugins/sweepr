@@ -18,6 +18,10 @@ impl CancelToken {
     pub fn reset(&self) {
         self.0.store(false, Ordering::Relaxed);
     }
+    /// True when both handles share the same flag.
+    pub fn same_as(&self, other: &CancelToken) -> bool {
+        Arc::ptr_eq(&self.0, &other.0)
+    }
     pub fn is_cancelled(&self) -> bool {
         self.0.load(Ordering::Relaxed)
     }

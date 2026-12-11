@@ -50,6 +50,11 @@ fn hash_file(p: &Path, limit: Option<u64>, cancel: &CancelToken) -> Option<[u8; 
     Some(*h.finalize().as_bytes())
 }
 
+/// Full-content BLAKE3 of `p`, or `None` if it can't be read (or `cancel` fired).
+pub(crate) fn full_hash(p: &Path, cancel: &CancelToken) -> Option<[u8; 32]> {
+    hash_file(p, None, cancel)
+}
+
 /// Splits `paths` into sub-groups with equal hashes, dropping singletons.
 fn regroup(
     paths: Vec<PathBuf>,
@@ -101,7 +106,7 @@ pub fn find_duplicates(
         }
         #[cfg(unix)]
         {
-            use std::os::unix::fs::MetadataExt;
+            use walkdir::os::unix::MetadataExt;
             if !seen_inodes.insert((meta.dev(), meta.ino())) {
                 continue;
             }

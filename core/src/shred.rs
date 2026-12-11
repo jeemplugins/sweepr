@@ -28,6 +28,18 @@ pub fn shred_file(p: &Path, passes: u8, cancel: &CancelToken) -> Result<u64> {
             p.display()
         )));
     }
+    // Overwriting a file with several hard links would also destroy the copy
+    // seen under its other names, which the user never picked.
+    #[cfg(unix)]
+    {
+        use std::os::unix::fs::MetadataExt;
+        if meta.nlink() > 1 {
+            return Err(CoreError::Refused(format!(
+                "{} has other names (hard links) that would be destroyed too",
+                p.display()
+            )));
+        }
+    }
     let resolved = resolve_no_follow(p)?;
     if is_protected(&resolved) {
         return Err(CoreError::Refused(format!(
@@ -70,12 +82,25 @@ pub fn shred_file(p: &Path, passes: u8, cancel: &CancelToken) -> Result<u64> {
     Ok(len)
 }
 
+/// Shreds each file. Cancel stops at once; a file that was mid-overwrite is
+/// reported, because its contents are already partly destroyed.
 pub fn shred_paths(paths: &[PathBuf], passes: u8, cancel: &CancelToken) -> Result<CleanReport> {
     let mut r = CleanReport::default();
     for p in paths {
+        if cancel.is_cancelled() {
+            r.stopped = true;
+            break;
+        }
         match shred_file(p, passes, cancel) {
             Ok(n) => r.record_ok(n),
-            Err(CoreError::Cancelled) => return Err(CoreError::Cancelled),
+            Err(CoreError::Cancelled) => {
+                r.record_failure(format!(
+                    "{}: stopped part-way. The file is partly overwritten and can't be used any more",
+                    p.display()
+                ));
+                r.stopped = true;
+                break;
+            }
             Err(e) => r.record_failure(e.to_string()),
         }
     }
@@ -117,6 +142,29 @@ mod tests {
         std::os::unix::fs::symlink(&t, &l).unwrap();
         assert!(shred_file(&l, 1, &CancelToken::new()).is_err());
         assert_eq!(fs::read(&t).unwrap(), b"keep");
+    }
+
+    #[cfg(unix)]
+    #[test]
+    fn refuses_hard_linked_files() {
+        let d = tempfile::tempdir().unwrap();
+        let a = d.path().join("a");
+        fs::write(&a, b"keep").unwrap();
+        fs::hard_link(&a, d.path().join("b")).unwrap();
+        assert!(shred_file(&a, 1, &CancelToken::new()).is_err());
+        assert_eq!(fs::read(d.path().join("b")).unwrap(), b"keep");
+    }
+
+    #[test]
+    fn cancel_before_start_touches_nothing() {
+        let d = tempfile::tempdir().unwrap();
+        let f = d.path().join("f");
+        fs::write(&f, b"data").unwrap();
+        let t = CancelToken::new();
+        t.cancel();
+        let r = shred_paths(std::slice::from_ref(&f), 1, &t).unwrap();
+        assert!(r.stopped);
+        assert_eq!(fs::read(&f).unwrap(), b"data");
     }
 
     #[test]
