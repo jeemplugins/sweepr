@@ -1,0 +1,19 @@
+[[IgnoredVulns]]
+id = "RUSTSEC-2026-0543"
+effectiveUntil = 2027-03-31
+reason = "Unmaintained notice for chrono; no active workspace dependency path. Review the lockfile."
+
+[[IgnoredVulns]]
+id = "RUSTSEC-2026-0371"
+effectiveUntil = 2027-03-31
+reason = "Unmaintained notice; zbus_names is a transitive dependency of tauri-plugin-opener. Review upstream migration to zbus 6."
+
+[[IgnoredVulns]]
+id = "RUSTSEC-2026-0370"
+effectiveUntil = 2027-03-31
+reason = "Unmaintained notice; zvariant is a transitive dependency of tauri-plugin-opener. Review upstream migration to zbus 6."
+
+[[IgnoredVulns]]
+id = "RUSTSEC-2026-0372"
+effectiveUntil = 2027-03-31
+reason = "Unmaintained notice; zvariant_derive is a transitive dependency of tauri-plugin-opener. Review upstream migration to zbus 6."
