@@ -33,7 +33,8 @@ export const startup: View = {
           sw.setAttribute("aria-checked", String(next));
           ctx.status(`${item.name} will ${next ? "" : "no longer "}open at sign-in${ctx.caps.platform === "macos" ? " (from your next login)" : ""}.`, "success");
         } catch (e) {
-          ctx.status(`Couldn't change ${item.name}. ${(e as Error).message}. Try again, or run Sweepr as administrator for items that apply to all users.`, "error");
+          const why = (e as Error).message.replace(/\.?$/, ".");
+          ctx.status(`Couldn't change ${item.name}. ${why} Try again, or run Sweepr as administrator for items that apply to all users.`, "error");
         } finally {
           sw.disabled = false;
         }

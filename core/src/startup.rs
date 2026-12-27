@@ -197,7 +197,14 @@ pub mod xdg {
             )));
         }
         fs::create_dir_all(user).map_err(|e| CoreError::io(user, e))?;
-        fs::write(&up, out).map_err(|e| CoreError::io(&up, e))
+        // Write a sibling temp file then rename over, so a crash or full disk
+        // can never leave a half-written autostart entry behind.
+        let tmp = user.join(format!(".{file}.sweepr-tmp"));
+        fs::write(&tmp, out).map_err(|e| CoreError::io(&tmp, e))?;
+        fs::rename(&tmp, &up).map_err(|e| {
+            let _ = fs::remove_file(&tmp);
+            CoreError::io(&up, e)
+        })
     }
 }
 
