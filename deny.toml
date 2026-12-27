@@ -9,6 +9,11 @@ all-features = true
 version = 2
 yanked = "deny"
 unmaintained = "workspace"
+ignore = [
+  # zbus 5 is required by the opener plugin; the app neither uses nor permits
+  # its D-Bus file-reveal API. Review https://github.com/tauri-apps/plugins-workspace/issues/3716.
+  { id = "RUSTSEC-2026-0724", expiry = "2027-01-31", allow = ["tauri-plugin-opener@2.7.3"] },
+]
 
 [licenses]
 version = 2
