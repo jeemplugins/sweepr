@@ -13,6 +13,7 @@ use std::path::{Path, PathBuf};
 use std::time::SystemTime;
 use walkdir::WalkDir;
 
+#[cfg_attr(any(target_os = "android", target_os = "ios"), allow(dead_code))] // desktop-only locations
 const DAY: u64 = 24 * 60 * 60;
 
 #[derive(Debug, Clone, Serialize)]
@@ -26,6 +27,12 @@ pub struct Category {
     /// Files newer than this are left alone (they may be in use).
     pub min_age_secs: u64,
     pub default_selected: bool,
+    /// Roots of *other* categories nested inside this one's roots. They are
+    /// skipped so each file belongs to exactly one category: unticking
+    /// "Thumbnails" must keep thumbnails even while "App caches" is cleaned,
+    /// and totals must not count the same file twice.
+    #[serde(skip)]
+    pub excludes: Vec<PathBuf>,
 }
 
 impl Category {
@@ -46,6 +53,7 @@ impl Category {
             roots,
             min_age_secs: min_age,
             default_selected: sel,
+            excludes: Vec::new(),
         }
     }
 
@@ -78,6 +86,7 @@ pub struct CategoryReport {
 }
 
 /// Lists chromium-style profile folders ("Default", "Profile 1", ...) and appends sub-paths.
+#[cfg_attr(any(target_os = "android", target_os = "ios"), allow(dead_code))] // desktop-only locations
 fn chromium_profiles(user_data: &Path, subs: &[&str]) -> Vec<PathBuf> {
     let mut out = Vec::new();
     let Ok(rd) = std::fs::read_dir(user_data) else {
@@ -95,6 +104,7 @@ fn chromium_profiles(user_data: &Path, subs: &[&str]) -> Vec<PathBuf> {
 }
 
 /// Firefox profiles: `<profiles>/<random>.<name>/cache2`.
+#[cfg_attr(any(target_os = "android", target_os = "ios"), allow(dead_code))] // desktop-only locations
 fn firefox_profiles(profiles: &Path) -> Vec<PathBuf> {
     let Ok(rd) = std::fs::read_dir(profiles) else {
         return Vec::new();
@@ -382,24 +392,46 @@ pub fn default_categories() -> Vec<Category> {
         cat.roots = existing(std::mem::take(&mut cat.roots));
     }
     c.retain(|cat| !cat.roots.is_empty());
+    assign_exclusions(&mut c);
     c
 }
 
-/// Calls `f(path, meta)` for every eligible regular file in `root` (a folder or a single file).
+/// Fills each category's `excludes` with the roots of other categories that sit
+/// strictly inside one of its own roots. Call again after adding a category.
+pub fn assign_exclusions(cats: &mut [Category]) {
+    let all: Vec<(usize, PathBuf)> = cats
+        .iter()
+        .enumerate()
+        .flat_map(|(i, c)| c.roots.iter().map(move |r| (i, r.clone())))
+        .collect();
+    for (i, cat) in cats.iter_mut().enumerate() {
+        cat.excludes = all
+            .iter()
+            .filter(|(j, other)| {
+                *j != i && cat.roots.iter().any(|r| other != r && other.starts_with(r))
+            })
+            .map(|(_, p)| p.clone())
+            .collect();
+    }
+}
+
+/// Calls `f(path, bytes)` for every eligible regular file in `root` (a folder
+/// or a single file), skipping anything under `excludes`.
 fn for_each_eligible(
     root: &Path,
     min_age: u64,
+    excludes: &[PathBuf],
     cancel: &CancelToken,
     unreadable: &mut u64,
-    mut f: impl FnMut(&Path, &std::fs::Metadata),
+    mut f: impl FnMut(&Path, u64) -> Result<()>,
 ) -> Result<()> {
     let now = SystemTime::now();
-    let ok_age =
-        |m: &std::fs::Metadata| min_age == 0 || age_secs(m, now).is_some_and(|a| a >= min_age);
-    for entry in WalkDir::new(root)
+    let walker = WalkDir::new(root)
         .follow_links(false)
         .same_file_system(true)
-    {
+        .into_iter()
+        .filter_entry(|e| !excludes.iter().any(|x| e.path() == x));
+    for entry in walker {
         cancel.check()?;
         let entry = match entry {
             Ok(e) => e,
@@ -412,8 +444,13 @@ fn for_each_eligible(
             continue; // dirs, symlinks, sockets, fifos are never touched
         }
         match entry.metadata() {
-            Ok(m) if ok_age(&m) => f(entry.path(), &m),
-            Ok(_) => {}
+            Ok(m) => {
+                let old_enough =
+                    min_age == 0 || age_secs(m.modified().ok(), now).is_some_and(|a| a >= min_age);
+                if old_enough {
+                    f(entry.path(), m.len())?;
+                }
+            }
             Err(_) => *unreadable += 1,
         }
     }
@@ -425,10 +462,18 @@ pub fn scan(cats: &[Category], cancel: &CancelToken) -> Result<Vec<CategoryRepor
     for cat in cats {
         let (mut files, mut bytes, mut unreadable) = (0u64, 0u64, 0u64);
         for root in &cat.roots {
-            for_each_eligible(root, cat.min_age_secs, cancel, &mut unreadable, |_, m| {
-                files += 1;
-                bytes += m.len();
-            })?;
+            for_each_eligible(
+                root,
+                cat.min_age_secs,
+                &cat.excludes,
+                cancel,
+                &mut unreadable,
+                |_, len| {
+                    files += 1;
+                    bytes += len;
+                    Ok(())
+                },
+            )?;
         }
         out.push(CategoryReport {
             id: cat.id.clone(),
@@ -444,9 +489,11 @@ pub fn scan(cats: &[Category], cancel: &CancelToken) -> Result<Vec<CategoryRepor
     Ok(out)
 }
 
+/// Removes eligible files. If cancelled part-way, returns what was done so far
+/// with `stopped` set, so the user learns how much was actually removed.
 pub fn clean(cats: &[Category], cancel: &CancelToken) -> Result<CleanReport> {
     let mut report = CleanReport::default();
-    for cat in cats {
+    'cats: for cat in cats {
         for root in &cat.roots {
             // A single-file root (e.g. recently-used.xbel) is scoped to its parent.
             let scope_dir = if root.is_file() {
@@ -462,20 +509,32 @@ pub fn clean(cats: &[Category], cancel: &CancelToken) -> Result<CleanReport> {
                 }
             };
             let mut unreadable = 0;
-            for_each_eligible(
+            let walked = for_each_eligible(
                 root,
                 cat.min_age_secs,
+                &cat.excludes,
                 cancel,
                 &mut unreadable,
-                |p, m| match scope.check(p) {
-                    Ok(resolved) => match std::fs::remove_file(&resolved) {
-                        Ok(()) => report.record_ok(m.len()),
-                        Err(e) => report.record_err(p, &e),
-                    },
-                    Err(e) => report.record_failure(e.to_string()),
+                |p, len| {
+                    match scope.check(p) {
+                        Ok(resolved) => match std::fs::remove_file(&resolved) {
+                            Ok(()) => report.record_ok(len),
+                            Err(e) => report.record_err(p, &e),
+                        },
+                        Err(e) => report.record_failure(e.to_string()),
+                    }
+                    Ok(())
                 },
-            )?;
+            );
             report.skipped += unreadable;
+            match walked {
+                Ok(()) => {}
+                Err(crate::CoreError::Cancelled) => {
+                    report.stopped = true;
+                    break 'cats;
+                }
+                Err(e) => return Err(e),
+            }
         }
     }
     Ok(report)
@@ -584,6 +643,40 @@ mod tests {
             scan(&[cat(d.path(), 0)], &t),
             Err(crate::CoreError::Cancelled)
         ));
+    }
+
+    #[test]
+    fn nested_category_is_excluded_from_its_parent() {
+        let d = tempfile::tempdir().unwrap();
+        let thumbs = d.path().join("thumbnails");
+        fs::create_dir(&thumbs).unwrap();
+        fs::write(d.path().join("cache.bin"), vec![0u8; 10]).unwrap();
+        fs::write(thumbs.join("t.png"), vec![0u8; 5]).unwrap();
+        let mut cats = vec![cat(d.path(), 0), cat(&thumbs, 0)];
+        cats[1].id = "thumbs".into();
+        assign_exclusions(&mut cats);
+        assert_eq!(cats[0].excludes, vec![thumbs.clone()]);
+        assert!(cats[1].excludes.is_empty());
+
+        let r = scan(&cats, &CancelToken::new()).unwrap();
+        assert_eq!((r[0].bytes, r[1].bytes), (10, 5), "no double counting");
+
+        // Cleaning only the parent keeps the nested category's files.
+        let c = clean(&cats[..1], &CancelToken::new()).unwrap();
+        assert_eq!(c.files_deleted, 1);
+        assert!(thumbs.join("t.png").exists());
+    }
+
+    #[test]
+    fn cancelled_clean_reports_partial_progress() {
+        let d = tempfile::tempdir().unwrap();
+        fs::write(d.path().join("x"), b"x").unwrap();
+        let t = CancelToken::new();
+        t.cancel();
+        let r = clean(&[cat(d.path(), 0)], &t).unwrap();
+        assert!(r.stopped);
+        assert_eq!(r.files_deleted, 0);
+        assert!(d.path().join("x").exists());
     }
 
     #[test]

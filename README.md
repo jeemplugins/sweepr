@@ -93,11 +93,11 @@ On phones the UI swaps the sidebar for a bottom tab bar and hides features the O
 | Overview | Read your drive and memory use; click **Scan for junk** | Nothing is changed |
 | Junk Cleaner | **Scan**, untick anything you want to keep, **Clean** | Files are deleted; folders are kept. Files changed in the last 24 h are skipped because apps may be using them |
 | Large Files | **Choose folder**, set a minimum size, **Find**, tick files | Ticked files move to the Recycle Bin / Trash |
-| Duplicates | **Choose folder**, **Find** | The oldest copy in each set is kept by default; Sweepr refuses to remove every copy |
+| Duplicates | **Choose folder**, **Find** | The oldest copy in each set is kept by default; Sweepr refuses to remove every copy, and re-checks each copy against a kept one just before removing it |
 | Startup Apps | Flip a switch | Windows: same flag Task Manager uses. macOS: plist moved to `Disabled by Sweepr`. Linux: `Hidden=true` user override |
 | File Shredder | **Choose files**, **Shred files** | Files are overwritten with random data, renamed, then deleted |
 
-Long tasks show a progress dialog: press **Cancel** or <kbd>Esc</kbd> to stop. Files not yet processed are left alone. If you cancel while a file is being shredded, that one file may already be partly overwritten.
+Long tasks show a progress dialog: press **Cancel** or <kbd>Esc</kbd> to stop. Files not yet processed are left alone, and the summary says how much was removed before you stopped. If you cancel while a file is being shredded, that one file may already be partly overwritten, and the summary names it.
 
 > **Shredding on SSDs:** SSDs, phones and copy-on-write file systems (APFS, Btrfs) may keep old copies of data no matter what an app writes. For real protection, turn on full-disk encryption (BitLocker, FileVault, LUKS).
 
@@ -105,7 +105,7 @@ Long tasks show a progress dialog: press **Cancel** or <kbd>Esc</kbd> to stop. F
 
 ```
 sweepr/
-├── core/              Rust library: all logic, no UI (32 tests)
+├── core/              Rust library: all logic, no UI (39 tests)
 │   └── src/
 │       ├── safety.rs  Scope checks every delete must pass
 │       ├── junk.rs    Per-OS junk locations + scan/clean
@@ -120,18 +120,20 @@ sweepr/
 └── .github/workflows/ CI: Win/Mac/Linux tests + installers, Android/iOS compile checks
 ```
 
-**Request flow:** UI (`ui/src/api.ts`) → `invoke()` → Tauri command (`src-tauri/src/lib.rs`) → runs on a background thread → `sweepr_core` → result or error message back to the UI. Every long command shares one cancel flag, so **Cancel** stops scans and deletes cleanly.
+**Request flow:** UI (`ui/src/api.ts`) → `invoke()` → Tauri command (`src-tauri/src/lib.rs`) → runs on a background thread → `sweepr_core` → result or error message back to the UI. Each long command gets its own cancel flag, and **Cancel** reaches every running one, so it stops scans and deletes cleanly between files.
 
 ### The safety layer
 
-Every delete, whether junk, large files, duplicates or shredding, goes through `safety::Scope::check`:
+Every junk, large-file and duplicate delete goes through `safety::Scope::check` (the shredder, which works on files you pick one by one, applies rules 2 to 4 and also refuses files with other hard-linked names):
 
 1. **Must be inside the granted folder:** the junk location, or the folder you scanned. `..` tricks are resolved first.
 2. **Never follows links:** walks don't follow symlinks or cross onto other drives (so `/proc` and network mounts are skipped), and deleting a link removes the link, not its target.
 3. **Protected locations:** in folders you choose yourself, system paths (`C:\Windows`, `Program Files`, `/usr`, `/etc`, `/System`, …), drive roots and your home folder itself are refused.
 4. **Files only:** folders are never deleted.
 
-The duplicate rule ("keep at least one copy") is enforced in Rust too (`ops::validate_dupe_selections`), not only in the UI.
+The duplicate rule ("keep at least one copy") is enforced in Rust too (`ops::validate_dupe_selections`), not only in the UI. Right before removing a copy, Rust hashes it again and compares it with a copy that's being kept; if either changed or vanished since the scan, the file is kept.
+
+Junk categories never overlap: when one location sits inside another (Thumbnails inside App caches, for example), the outer category skips it, so unticking a category always keeps its files.
 
 ### Design decisions
 

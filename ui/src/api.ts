@@ -19,7 +19,8 @@ export interface Capabilities {
 export interface DiskInfo { name: string; mount: string; total: number; available: number; removable: boolean }
 export interface SystemInfo { os: string; host: string; cpu: string; cores: number; memTotal: number; memUsed: number; disks: DiskInfo[] }
 export interface CategoryReport { id: string; name: string; group: string; description: string; files: number; bytes: number; unreadable: number; defaultSelected: boolean }
-export interface CleanReport { filesDeleted: number; bytesFreed: number; skipped: number; failed: number; failures: string[] }
+/** `stopped`: the user pressed Cancel part-way; the counts cover what happened before that. */
+export interface CleanReport { filesDeleted: number; bytesFreed: number; skipped: number; failed: number; failures: string[]; stopped: boolean }
 export interface FileEntry { path: string; bytes: number; modified: number | null }
 export interface DupeGroup { hash: string; bytesEach: number; wasted: number; files: FileEntry[] }
 export interface StartupItem { id: string; name: string; command: string; source: string; enabled: boolean }
@@ -109,7 +110,7 @@ function sleep(ms: number) {
 
 async function demo<T>(cmd: string, args?: Record<string, unknown>): Promise<T> {
   await sleep(cmd === "capabilities" ? 0 : 600);
-  const ok = (bytes: number, files: number): CleanReport => ({ filesDeleted: files, bytesFreed: bytes, skipped: 3, failed: 0, failures: [] });
+  const ok = (bytes: number, files: number): CleanReport => ({ filesDeleted: files, bytesFreed: bytes, skipped: 3, failed: 0, failures: [], stopped: false });
   const out: Record<string, () => unknown> = {
     capabilities: () => ({ platform: "demo", mobile: false, junk: true, largeFiles: true, duplicates: true, startup: true, shredder: true, trash: true }),
     system_info: () => ({
