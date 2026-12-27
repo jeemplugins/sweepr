@@ -17,7 +17,9 @@ jobs:
           - os: windows-latest
             args: "--bundles nsis,msi"
             name: windows
-          - os: macos-latest
+          # Intel runner: Apple Silicon ones are often out of capacity and the job is dropped after 15 min.
+          # The build is universal, so the .dmg still runs on both.
+          - os: macos-15-intel
             args: "--target universal-apple-darwin --bundles dmg,app"
             name: macos
           - os: ubuntu-22.04
