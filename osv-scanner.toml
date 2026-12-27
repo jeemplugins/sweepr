@@ -17,3 +17,8 @@ reason = "Unmaintained notice; zvariant is a transitive dependency of tauri-plug
 id = "RUSTSEC-2026-0372"
 effectiveUntil = 2027-03-31
 reason = "Unmaintained notice; zvariant_derive is a transitive dependency of tauri-plugin-opener. Review upstream migration to zbus 6."
+
+[[IgnoredVulns]]
+id = "RUSTSEC-2026-0724"
+effectiveUntil = 2027-01-31
+reason = "zbus 5 is required by tauri-plugin-opener; its D-Bus file-reveal API is not used or permitted by this app. Upgrade when https://github.com/tauri-apps/plugins-workspace/issues/3716 is resolved."
