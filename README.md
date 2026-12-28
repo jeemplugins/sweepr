@@ -159,7 +159,7 @@ cargo clippy --workspace --all-targets -- -D warnings
 cargo deny check                      # vulnerabilities, licences, sources (deny.toml)
 ```
 
-The core tests use real temp folders to cover traversal attempts, symlink escapes, the 24-hour age rule, hard links, cancellation, XDG overrides and LaunchAgent round-trips. CI runs them on Windows, macOS and Linux, and compile-checks Android and iOS. A weekly security workflow checks Rust and npm dependencies for known vulnerabilities, enforces the licence policy (no GPL dependencies), and scans the GitHub workflows with zizmor. CodeQL runs only while the repository is public, because its licence doesn't cover private proprietary code.
+The core tests use real temp folders to cover traversal attempts, symlink escapes, the 24-hour age rule, hard links, cancellation, XDG overrides and LaunchAgent round-trips. CI runs them on Windows, macOS and Linux, and compile-checks Android and iOS. A weekly security workflow checks Rust and npm dependencies for known vulnerabilities, enforces the licence policy (no GPL dependencies), and scans the GitHub workflows with zizmor. CodeQL runs through GitHub's default setup (repository settings, not a workflow file), only while the repository is public, because its licence doesn't cover private proprietary code.
 
 ## Troubleshooting
 
