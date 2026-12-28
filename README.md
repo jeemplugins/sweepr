@@ -194,7 +194,7 @@ Sweepr Pro is sold and licensed through [Freemius](https://freemius.com). Buyers
 2. In this repo, open **Settings → Secrets and variables → Actions → Variables** and add:
    - `FREEMIUS_PRODUCT_ID`: your product ID
    - `FREEMIUS_PLAN_ID`: the Pro plan ID
-3. Push or re-run **installers**. Official builds now include the IDs; local builds pick them up from the same names prefixed with `SWEEPR_` (for example `SWEEPR_FREEMIUS_PRODUCT_ID=12345 npm run build`).
+3. Run **installers** (Actions → installers → Run workflow), or push a version tag such as `v0.3.0` that matches `src-tauri/tauri.conf.json`. Official builds now include the IDs; local builds pick them up from the same names prefixed with `SWEEPR_` (for example `SWEEPR_FREEMIUS_PRODUCT_ID=12345 npm run build`).
 
 **Renewals and upgrades** open Freemius checkout with the customer's existing key (`/product/{id}/plan/{plan}/?license_key=…&pricing_id=…`), so they keep one licence instead of buying a second. Each install also reports its app version, device name and OS version to Freemius, only when one of them changes.
 
